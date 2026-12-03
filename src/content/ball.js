@@ -84,6 +84,35 @@
     return svg;
   }
 
+  // 放大镜（搜索）图标。
+  function makeSearchIcon(doc) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = doc.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var circle = doc.createElementNS(NS, 'circle');
+    circle.setAttribute('cx', '11');
+    circle.setAttribute('cy', '11');
+    circle.setAttribute('r', '7');
+    circle.setAttribute('stroke', 'currentColor');
+    circle.setAttribute('stroke-width', '2');
+
+    var line = doc.createElementNS(NS, 'line');
+    line.setAttribute('x1', '16.5');
+    line.setAttribute('y1', '16.5');
+    line.setAttribute('x2', '21');
+    line.setAttribute('y2', '21');
+    line.setAttribute('stroke', 'currentColor');
+    line.setAttribute('stroke-width', '2');
+    line.setAttribute('stroke-linecap', 'round');
+
+    svg.appendChild(circle);
+    svg.appendChild(line);
+    return svg;
+  }
+
   function ensureDefined() {
     // 注意：某些内容脚本环境里 customElements 可能是 null，
     // typeof null === 'object'，必须显式判断 null。
@@ -149,9 +178,25 @@
 
     var header = doc.createElement('div');
     header.className = 'orby-panel-header';
+
+    var headLeft = doc.createElement('div');
+    headLeft.className = 'orby-panel-headleft';
+
     var title = doc.createElement('span');
     title.className = 'orby-panel-title';
     title.textContent = 'Orby';
+
+    var searchBtn = doc.createElement('button');
+    searchBtn.type = 'button';
+    searchBtn.className = 'orby-search-toggle';
+    searchBtn.title = '按模板名搜索';
+    searchBtn.setAttribute('aria-label', '按模板名搜索');
+    searchBtn.appendChild(makeSearchIcon(doc));
+    searchBtn.addEventListener('click', toggleSearch);
+
+    headLeft.appendChild(title);
+    headLeft.appendChild(searchBtn);
+
     var gear = doc.createElement('button');
     gear.type = 'button';
     gear.className = 'orby-gear';
@@ -162,12 +207,47 @@
       closePanel();
       openOptions();
     });
-    header.appendChild(title);
+
+    header.appendChild(headLeft);
     header.appendChild(gear);
+
+    // 搜索栏（默认隐藏，点击标题右侧放大镜展开；按模板名过滤）。
+    var searchBar = doc.createElement('div');
+    searchBar.className = 'orby-search';
+    searchBar.hidden = true;
+    var searchInput = doc.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'orby-search-input';
+    searchInput.placeholder = '按模板名搜索';
+    searchInput.addEventListener('input', function () {
+      query = searchInput.value;
+      render();
+    });
+    searchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        searchInput.value = '';
+        query = '';
+        render();
+      }
+    });
+    var searchClear = doc.createElement('button');
+    searchClear.type = 'button';
+    searchClear.className = 'orby-search-clear';
+    searchClear.title = '清空';
+    searchClear.textContent = '×';
+    searchClear.addEventListener('click', function () {
+      searchInput.value = '';
+      query = '';
+      render();
+      searchInput.focus();
+    });
+    searchBar.appendChild(searchInput);
+    searchBar.appendChild(searchClear);
 
     var body = doc.createElement('div');
     body.className = 'orby-panel-body';
     panel.appendChild(header);
+    panel.appendChild(searchBar);
     panel.appendChild(body);
 
     var toast = doc.createElement('div');
@@ -194,6 +274,7 @@
     var suppressTimer = null;
     var destroyed = false;
     var formOpen = false;
+    var query = '';
 
     // ---- 位置 ----
     function ballSize() {
@@ -286,6 +367,7 @@
       if (panel.hidden) return;
       panel.hidden = true;
       clearForms();
+      resetSearch();
     }
     function cancelClose() {
       if (closeTimer) {
@@ -297,6 +379,28 @@
       cancelClose();
       if (formOpen) return;
       closeTimer = setTimeout(closePanel, 220);
+    }
+
+    // 展开 / 收起按模板名搜索栏。
+    function toggleSearch() {
+      if (searchBar.hidden) {
+        searchBar.hidden = false;
+        searchBtn.classList.add('orby-active');
+        positionPanel();
+        searchInput.focus();
+      } else {
+        resetSearch();
+        positionPanel();
+      }
+    }
+    function resetSearch() {
+      searchBar.hidden = true;
+      searchBtn.classList.remove('orby-active');
+      searchInput.value = '';
+      if (query) {
+        query = '';
+        render();
+      }
     }
 
     // 打开扩展配置页。内容脚本无法直接调用 openOptionsPage，
@@ -341,14 +445,19 @@
     function render() {
       body.textContent = '';
       formOpen = false;
-      if (!groups || !groups.length) {
-        var empty = doc.createElement('div');
-        empty.className = 'orby-empty';
-        empty.textContent = '当前页面没有匹配的模板';
-        body.appendChild(empty);
-        return;
-      }
-      groups.forEach(function (group, idx) {
+      var q = query.trim().toLowerCase();
+      var any = false;
+
+      (groups || []).forEach(function (group, idx) {
+        var all = (group && group.templates) || [];
+        var visible = q
+          ? all.filter(function (t) {
+              return t && typeof t.name === 'string' && t.name.toLowerCase().indexOf(q) >= 0;
+            })
+          : all;
+        if (q && visible.length === 0) return;
+        any = true;
+
         var section = doc.createElement('div');
         section.className = 'orby-group';
 
@@ -378,11 +487,20 @@
         }
         section.appendChild(head);
 
-        (group.templates || []).forEach(function (t) {
+        visible.forEach(function (t) {
           section.appendChild(renderItem(t));
         });
         body.appendChild(section);
       });
+
+      if (!any) {
+        var empty = doc.createElement('div');
+        empty.className = 'orby-empty';
+        empty.textContent = q
+          ? '没有名称匹配「' + query.trim() + '」的模板'
+          : '当前页面没有匹配的模板';
+        body.appendChild(empty);
+      }
     }
 
     // 在指定规则分组下展开「增加模板」表单，保存后交给 onAddTemplate 持久化。
