@@ -5,6 +5,9 @@
   "description": "在匹配页面注入悬浮球，点一下复制预设文本模板。",
   "permissions": ["storage", "clipboardWrite"],
   "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "src/background/background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

@@ -278,17 +278,12 @@
       closeTimer = setTimeout(closePanel, 220);
     }
 
-    // 打开扩展配置页。优先用官方 API，退回到在新标签页打开选项页。
+    // 打开扩展配置页。内容脚本无法直接调用 openOptionsPage，
+    // 通过 background 消息在扩展上下文代为打开（直接打开扩展 URL 会被浏览器屏蔽）。
     function openOptions() {
       try {
-        if (typeof chrome !== 'undefined' && chrome.runtime) {
-          if (typeof chrome.runtime.openOptionsPage === 'function') {
-            chrome.runtime.openOptionsPage();
-            return;
-          }
-          if (typeof chrome.runtime.getURL === 'function' && win && typeof win.open === 'function') {
-            win.open(chrome.runtime.getURL('src/options/options.html'), '_blank');
-          }
+        if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+          chrome.runtime.sendMessage({ type: 'orby:openOptions' });
         }
       } catch (e) {
         // 忽略
