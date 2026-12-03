@@ -164,6 +164,80 @@
     }
   }
 
+  // 折叠时只显示内容前若干字符。
+  var PREVIEW_MAX = 40;
+  function previewText(s) {
+    var text = (s || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '（点击填写模板内容）';
+    return text.length > PREVIEW_MAX ? text.slice(0, PREVIEW_MAX) + '…' : text;
+  }
+
+  // 点击预览弹出对话框，显示并可编辑完整内容；内容超出高度时滚动（悬停显示滚动条）。
+  function openContentModal(template, preview) {
+    var overlay = document.createElement('div');
+    overlay.className = 'orby-modal-overlay';
+
+    var dialog = document.createElement('div');
+    dialog.className = 'orby-modal';
+
+    var head = document.createElement('div');
+    head.className = 'orby-modal-head';
+    var title = document.createElement('span');
+    title.className = 'orby-modal-title';
+    title.textContent = '模板内容';
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'orby-modal-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = '关闭';
+    head.appendChild(title);
+    head.appendChild(closeBtn);
+
+    var ta = document.createElement('textarea');
+    ta.className = 'orby-modal-textarea';
+    ta.placeholder = '模板内容，点击悬浮球中的条目即可复制';
+    ta.value = template.content;
+
+    dialog.appendChild(head);
+    dialog.appendChild(ta);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    function updatePreview() {
+      preview.textContent = previewText(template.content);
+      preview.classList.toggle('is-empty', !template.content);
+    }
+
+    ta.addEventListener('input', function () {
+      template.content = ta.value;
+      scheduleSave();
+      updatePreview();
+    });
+
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    }
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      template.content = ta.value;
+      updatePreview();
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+
+    closeBtn.addEventListener('click', close);
+    overlay.addEventListener('mousedown', function (e) {
+      if (e.target === overlay) close();
+    });
+    document.addEventListener('keydown', onKey);
+
+    ta.focus();
+    var end = ta.value.length;
+    ta.setSelectionRange(end, end);
+  }
+
   function renderTemplate(rule, template, tIndex) {
     var row = document.createElement('div');
     row.className = 'template';
@@ -192,13 +266,13 @@
       scheduleSave();
     });
 
-    var content = document.createElement('textarea');
-    content.className = 'template-content';
-    content.placeholder = '模板内容，点击悬浮球中的条目即可复制';
-    content.value = template.content;
-    content.addEventListener('input', function () {
-      template.content = content.value;
-      scheduleSave();
+    var preview = document.createElement('div');
+    preview.className = 'template-preview';
+    preview.textContent = previewText(template.content);
+    if (!template.content) preview.classList.add('is-empty');
+    preview.title = '点击查看/编辑完整内容';
+    preview.addEventListener('click', function () {
+      openContentModal(template, preview);
     });
 
     var del = document.createElement('button');
@@ -258,7 +332,7 @@
 
     row.appendChild(handle);
     row.appendChild(name);
-    row.appendChild(content);
+    row.appendChild(preview);
     row.appendChild(del);
     return row;
   }
