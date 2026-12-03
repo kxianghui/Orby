@@ -66,6 +66,24 @@
     return svg;
   }
 
+  // 加号（增加模板）图标。
+  function makePlusIcon(doc) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = doc.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var path = doc.createElementNS(NS, 'path');
+    path.setAttribute('d', 'M12 5v14M5 12h14');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+
+    svg.appendChild(path);
+    return svg;
+  }
+
   function ensureDefined() {
     // 注意：某些内容脚本环境里 customElements 可能是 null，
     // typeof null === 'object'，必须显式判断 null。
@@ -333,6 +351,9 @@
       groups.forEach(function (group, idx) {
         var section = doc.createElement('div');
         section.className = 'orby-group';
+
+        var head = doc.createElement('div');
+        head.className = 'orby-group-head';
         var title = doc.createElement('div');
         title.className = 'orby-group-title';
         var label =
@@ -341,29 +362,33 @@
             : (group && group.urlPattern) || '规则 ' + (idx + 1);
         title.textContent = label;
         title.title = (group && group.urlPattern) || '';
-        section.appendChild(title);
-        (group.templates || []).forEach(function (t) {
-          section.appendChild(renderItem(t));
-        });
+        head.appendChild(title);
+
         if (group && group.ruleId) {
           var addBtn = doc.createElement('button');
           addBtn.type = 'button';
-          addBtn.className = 'orby-add';
-          addBtn.textContent = '＋ 新增模板';
+          addBtn.className = 'orby-group-add';
+          addBtn.title = '增加模板';
+          addBtn.setAttribute('aria-label', '增加模板');
+          addBtn.appendChild(makePlusIcon(doc));
           addBtn.addEventListener('click', function () {
-            showAddForm(section, addBtn, group);
+            showAddForm(section, group);
           });
-          section.appendChild(addBtn);
+          head.appendChild(addBtn);
         }
+        section.appendChild(head);
+
+        (group.templates || []).forEach(function (t) {
+          section.appendChild(renderItem(t));
+        });
         body.appendChild(section);
       });
     }
 
-    // 在指定规则分组下展开「新增模板」表单，保存后交给 onAddTemplate 持久化。
-    function showAddForm(section, addBtn, group) {
+    // 在指定规则分组下展开「增加模板」表单，保存后交给 onAddTemplate 持久化。
+    function showAddForm(section, group) {
       if (section.querySelector('.orby-add-form')) return;
       formOpen = true;
-      addBtn.hidden = true;
 
       var form = doc.createElement('div');
       form.className = 'orby-add-form';
@@ -397,7 +422,6 @@
 
       function teardown() {
         if (form.parentNode) form.parentNode.removeChild(form);
-        addBtn.hidden = false;
         formOpen = !!body.querySelector('.orby-add-form');
       }
 
@@ -437,15 +461,11 @@
       contentArea.focus();
     }
 
-    // 关闭面板时清理残留的表单，恢复被隐藏的「新增模板」入口。
+    // 关闭面板时清理残留的表单。
     function clearForms() {
       var forms = body.querySelectorAll('.orby-add-form');
       for (var i = 0; i < forms.length; i++) {
         if (forms[i].parentNode) forms[i].parentNode.removeChild(forms[i]);
-      }
-      var hiddenAdds = body.querySelectorAll('.orby-add');
-      for (var j = 0; j < hiddenAdds.length; j++) {
-        hiddenAdds[j].hidden = false;
       }
       formOpen = false;
     }
