@@ -57,7 +57,7 @@
     '  box-sizing: border-box;',
     '  width: 300px;',
     '  max-width: calc(100vw - 16px);',
-    '  max-height: 60vh;',
+    '  max-height: min(240px, 60vh);',
     '  display: flex;',
     '  flex-direction: column;',
     '  background: #ffffff;',
