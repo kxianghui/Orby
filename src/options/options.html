@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orby 配置</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <span class="logo">Orby</span>
+        <span class="subtitle">悬浮复制球 · 配置</span>
+      </div>
+      <div class="actions">
+        <button id="add-rule" class="btn primary">+ 新增规则</button>
+        <button id="export" class="btn">导出</button>
+        <button id="import" class="btn">导入</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
+      </div>
+    </header>
+
+    <section class="card tester">
+      <h2>匹配测试</h2>
+      <p class="hint">输入一个 URL，查看会命中哪些规则、展示哪些模板（会按当前配置实时计算）。</p>
+      <div class="tester-row">
+        <input id="test-url" type="text" placeholder="例如 https://example.com/docs/start" />
+        <button id="test-btn" class="btn">测试</button>
+      </div>
+      <div id="test-result" class="test-result"></div>
+    </section>
+
+    <section id="rules" class="rules"></section>
+    <p id="empty-hint" class="empty-hint" hidden>还没有规则，点击右上角「新增规则」开始。</p>
+
+    <section class="card settings">
+      <label class="reserved">
+        <input type="checkbox" id="global-toggle" disabled />
+        <span>全局模板（预留，暂未启用）</span>
+      </label>
+      <p class="hint">当前以规则绑定为主：只有在命中规则的页面才展示对应模板。</p>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/matcher.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

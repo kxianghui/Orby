@@ -1,0 +1,285 @@
+// options.js — 配置页逻辑：规则与模板 CRUD、匹配测试、导入导出
+(function () {
+  'use strict';
+
+  var cfg = window.Orby && window.Orby.config;
+  var matcher = window.Orby && window.Orby.matcher;
+  if (!cfg || !matcher) {
+    return;
+  }
+
+  var state = cfg.defaultConfig();
+  var saveTimer = null;
+
+  var rulesEl = document.getElementById('rules');
+  var emptyHint = document.getElementById('empty-hint');
+  var testUrlInput = document.getElementById('test-url');
+  var testResultEl = document.getElementById('test-result');
+  var importFile = document.getElementById('import-file');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  // ---------- 持久化 ----------
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      cfg.saveConfig(state).catch(function () {
+        showToast('保存失败，请重试');
+      });
+    }, 300);
+  }
+
+  // ---------- 提示 ----------
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.hidden = true;
+      toastTimer = null;
+    }, 1800);
+  }
+
+  // ---------- 渲染 ----------
+  function render() {
+    rulesEl.textContent = '';
+    state.rules.forEach(function (rule, index) {
+      rulesEl.appendChild(renderRule(rule, index));
+    });
+    emptyHint.hidden = state.rules.length > 0;
+  }
+
+  function renderRule(rule, index) {
+    var card = document.createElement('div');
+    card.className = 'rule';
+
+    var head = document.createElement('div');
+    head.className = 'rule-head';
+
+    var idxBadge = document.createElement('span');
+    idxBadge.className = 'rule-index';
+    idxBadge.textContent = '规则 ' + (index + 1);
+
+    var pattern = document.createElement('input');
+    pattern.type = 'text';
+    pattern.className = 'rule-pattern';
+    pattern.placeholder = 'URL 匹配模式，例如 https://example.com/*';
+    pattern.value = rule.urlPattern;
+    pattern.addEventListener('input', function () {
+      rule.urlPattern = pattern.value;
+      scheduleSave();
+    });
+
+    var delRule = document.createElement('button');
+    delRule.type = 'button';
+    delRule.className = 'btn danger small';
+    delRule.textContent = '删除规则';
+    delRule.addEventListener('click', function () {
+      if (!window.confirm('确定删除「规则 ' + (index + 1) + '」及其下的所有模板吗？')) {
+        return;
+      }
+      state.rules.splice(index, 1);
+      render();
+      scheduleSave();
+    });
+
+    head.appendChild(idxBadge);
+    head.appendChild(pattern);
+    head.appendChild(delRule);
+
+    var templates = document.createElement('div');
+    templates.className = 'templates';
+    if (rule.templates.length === 0) {
+      var tip = document.createElement('p');
+      tip.className = 'hint';
+      tip.textContent = '该规则下暂无模板，点击下方「添加模板」。';
+      templates.appendChild(tip);
+    }
+    rule.templates.forEach(function (template, tIndex) {
+      templates.appendChild(renderTemplate(rule, template, tIndex));
+    });
+
+    var foot = document.createElement('div');
+    foot.className = 'rule-foot';
+    var addTemplate = document.createElement('button');
+    addTemplate.type = 'button';
+    addTemplate.className = 'btn small';
+    addTemplate.textContent = '+ 添加模板';
+    addTemplate.addEventListener('click', function () {
+      rule.templates.push({ id: cfg.genId(), name: '', content: '' });
+      render();
+      scheduleSave();
+    });
+    foot.appendChild(addTemplate);
+
+    card.appendChild(head);
+    card.appendChild(templates);
+    card.appendChild(foot);
+    return card;
+  }
+
+  function renderTemplate(rule, template, tIndex) {
+    var row = document.createElement('div');
+    row.className = 'template';
+
+    var name = document.createElement('input');
+    name.type = 'text';
+    name.className = 'template-name';
+    name.placeholder = '模板名称（可选）';
+    name.value = template.name;
+    name.addEventListener('input', function () {
+      template.name = name.value;
+      scheduleSave();
+    });
+
+    var content = document.createElement('textarea');
+    content.className = 'template-content';
+    content.placeholder = '模板内容，点击悬浮球中的条目即可复制';
+    content.value = template.content;
+    content.addEventListener('input', function () {
+      template.content = content.value;
+      scheduleSave();
+    });
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn danger small';
+    del.textContent = '删除';
+    del.addEventListener('click', function () {
+      rule.templates.splice(tIndex, 1);
+      render();
+      scheduleSave();
+    });
+
+    row.appendChild(name);
+    row.appendChild(content);
+    row.appendChild(del);
+    return row;
+  }
+
+  // ---------- 新增规则 ----------
+  function addRule() {
+    state.rules.push({
+      id: cfg.genId(),
+      urlPattern: '',
+      templates: [{ id: cfg.genId(), name: '', content: '' }]
+    });
+    render();
+    scheduleSave();
+  }
+
+  // ---------- 匹配测试 ----------
+  function runTest() {
+    var url = testUrlInput.value.trim();
+    testResultEl.textContent = '';
+    if (!url) {
+      var tip = document.createElement('div');
+      tip.className = 'test-empty';
+      tip.textContent = '请先输入一个 URL。';
+      testResultEl.appendChild(tip);
+      return;
+    }
+
+    var normalized = cfg.normalizeConfig(state);
+    var matched = matcher.matchRules(url, normalized.rules);
+    var groups = matcher.collectTemplates(matched);
+
+    if (groups.length === 0) {
+      var none = document.createElement('div');
+      none.className = 'test-empty';
+      none.textContent = matched.length
+        ? '命中了规则，但模板内容为空或全部重复。'
+        : '没有命中任何规则，该页面不会注入悬浮球。';
+      testResultEl.appendChild(none);
+      return;
+    }
+
+    var summary = document.createElement('div');
+    var total = groups.reduce(function (n, g) {
+      return n + g.templates.length;
+    }, 0);
+    summary.textContent = '命中 ' + groups.length + ' 组规则，共 ' + total + ' 个模板：';
+    testResultEl.appendChild(summary);
+
+    groups.forEach(function (group) {
+      var box = document.createElement('div');
+      box.className = 'test-group';
+      var title = document.createElement('div');
+      title.className = 'test-group-title';
+      title.textContent = group.urlPattern;
+      box.appendChild(title);
+      var ul = document.createElement('ul');
+      group.templates.forEach(function (t) {
+        var li = document.createElement('li');
+        li.textContent = (t.name ? t.name + '：' : '') + t.content;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+      testResultEl.appendChild(box);
+    });
+  }
+
+  // ---------- 导入 / 导出 ----------
+  function exportConfig() {
+    try {
+      var text = cfg.exportJSON(state);
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'orby-config.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 0);
+    } catch (e) {
+      showToast('导出失败：' + e.message);
+    }
+  }
+
+  function importConfig(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var incoming = cfg.importJSON(String(reader.result));
+        state = incoming;
+        render();
+        scheduleSave();
+        showToast('导入成功');
+      } catch (e) {
+        showToast('导入失败：' + e.message);
+      }
+      importFile.value = '';
+    };
+    reader.onerror = function () {
+      showToast('文件读取失败');
+      importFile.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------- 事件绑定 ----------
+  document.getElementById('add-rule').addEventListener('click', addRule);
+  document.getElementById('test-btn').addEventListener('click', runTest);
+  testUrlInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') runTest();
+  });
+  document.getElementById('export').addEventListener('click', exportConfig);
+  document.getElementById('import').addEventListener('click', function () {
+    importFile.click();
+  });
+  importFile.addEventListener('change', function () {
+    if (importFile.files && importFile.files[0]) {
+      importConfig(importFile.files[0]);
+    }
+  });
+
+  // ---------- 启动 ----------
+  cfg.loadConfig().then(function (loaded) {
+    state = loaded;
+    render();
+  });
+})();

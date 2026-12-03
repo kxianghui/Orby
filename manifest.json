@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Orby 悬浮复制球",
+  "version": "1.0.0",
+  "description": "在匹配页面注入悬浮球，点一下复制预设文本模板。",
+  "permissions": ["storage", "clipboardWrite"],
+  "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/shared/config.js",
+        "src/shared/matcher.js",
+        "src/content/styles.js",
+        "src/content/clipboard.js",
+        "src/content/ball.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  }
+}

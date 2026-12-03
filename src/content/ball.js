@@ -1,0 +1,435 @@
+// ball.js — 悬浮球 UI 控制器（Shadow DOM 隔离，支持拖拽/记忆位置）
+(function (root) {
+  'use strict';
+
+  var HOST_TAG = 'orby-host';
+  var POS_KEY = 'ballPosition';
+  var BALL_SIZE = 52;
+  var MARGIN = 24;
+  var DRAG_THRESHOLD = 4;
+
+  // 用 DOM API 构建图标，避免 innerHTML（兼容启用 Trusted Types 的页面）。
+  function makeCopyIcon(doc) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = doc.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var rect = doc.createElementNS(NS, 'rect');
+    rect.setAttribute('x', '8.5');
+    rect.setAttribute('y', '8.5');
+    rect.setAttribute('width', '12');
+    rect.setAttribute('height', '12');
+    rect.setAttribute('rx', '2.5');
+    rect.setAttribute('stroke', 'currentColor');
+    rect.setAttribute('stroke-width', '1.8');
+
+    var path = doc.createElementNS(NS, 'path');
+    path.setAttribute('d', 'M15.5 5.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+
+    svg.appendChild(rect);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function ensureDefined() {
+    // 注意：某些内容脚本环境里 customElements 可能是 null，
+    // typeof null === 'object'，必须显式判断 null。
+    if (typeof customElements === 'undefined' || customElements === null) return;
+    if (typeof customElements.get !== 'function' || typeof customElements.define !== 'function') {
+      return;
+    }
+    try {
+      if (customElements.get(HOST_TAG)) return;
+      customElements.define(HOST_TAG, class OrbyHost extends HTMLElement {});
+    } catch (e) {
+      // 已定义或环境不支持，忽略；createElement 仍会按未知元素处理，可正常挂载 Shadow DOM
+    }
+  }
+
+  function hasStorage() {
+    return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
+  }
+
+  function create(options) {
+    options = options || {};
+    var doc = options.document || document;
+    var win = options.window || window;
+
+    ensureDefined();
+
+    // 宿主元素：优先使用自定义元素名（避免被页面 div 选择器命中），
+    // 自定义元素不可用时退回同名未知元素 / 普通 div，二者均可挂载 Shadow DOM。
+    var host = null;
+    try {
+      host = doc.createElement(HOST_TAG);
+    } catch (e) {
+      host = null;
+    }
+    if (!host) host = doc.createElement('div');
+    host.setAttribute('data-orby-host', '');
+
+    var shadow;
+    try {
+      shadow = host.attachShadow({ mode: 'open' });
+    } catch (e) {
+      // 极端环境：退化为普通 div 宿主
+      host = doc.createElement('div');
+      host.setAttribute('data-orby-host', '');
+      shadow = host.attachShadow({ mode: 'open' });
+    }
+    if (root.Orby && root.Orby.styles) {
+      root.Orby.styles.applyTo(shadow, doc);
+    }
+
+    var ball = doc.createElement('button');
+    ball.type = 'button';
+    ball.className = 'orby-ball';
+    ball.setAttribute('aria-label', 'Orby 复制球');
+    ball.title = 'Orby';
+    ball.appendChild(makeCopyIcon(doc));
+
+    var panel = doc.createElement('div');
+    panel.className = 'orby-panel';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Orby 文本模板');
+
+    var header = doc.createElement('div');
+    header.className = 'orby-panel-header';
+    header.textContent = 'Orby';
+    var body = doc.createElement('div');
+    body.className = 'orby-panel-body';
+    panel.appendChild(header);
+    panel.appendChild(body);
+
+    var toast = doc.createElement('div');
+    toast.className = 'orby-toast';
+    toast.hidden = true;
+
+    shadow.appendChild(ball);
+    shadow.appendChild(panel);
+    shadow.appendChild(toast);
+
+    (doc.documentElement || doc.body).appendChild(host);
+
+    var groups = [];
+    var dragging = false;
+    var moved = false;
+    var suppressClick = false;
+    var pointerId = null;
+    var startX = 0;
+    var startY = 0;
+    var origLeft = 0;
+    var origTop = 0;
+    var closeTimer = null;
+    var toastTimer = null;
+    var suppressTimer = null;
+    var destroyed = false;
+
+    // ---- 位置 ----
+    function ballSize() {
+      return ball.offsetWidth || BALL_SIZE;
+    }
+    function clampLeft(x) {
+      var max = (win.innerWidth || 0) - ballSize() - 8;
+      return Math.max(8, Math.min(max, x));
+    }
+    function clampTop(y) {
+      var max = (win.innerHeight || 0) - ballSize() - 8;
+      return Math.max(8, Math.min(max, y));
+    }
+    function setPosition(left, top) {
+      ball.style.left = Math.round(left) + 'px';
+      ball.style.top = Math.round(top) + 'px';
+    }
+    function applyDefaultPosition() {
+      var s = ballSize();
+      setPosition(
+        clampLeft((win.innerWidth || 0) - s - MARGIN),
+        clampTop((win.innerHeight || 0) - s - MARGIN)
+      );
+    }
+    function applySavedPosition(saved) {
+      if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+        setPosition(clampLeft(saved.left), clampTop(saved.top));
+      }
+    }
+    function loadSavedPosition() {
+      applyDefaultPosition();
+      if (!hasStorage()) return;
+      try {
+        chrome.storage.local.get(POS_KEY).then(
+          function (res) {
+            if (!destroyed) applySavedPosition(res && res[POS_KEY]);
+          },
+          function () {}
+        );
+      } catch (e) {
+        // 忽略
+      }
+    }
+    function savePosition() {
+      if (!hasStorage()) return;
+      var rect = ball.getBoundingClientRect();
+      var payload = {};
+      payload[POS_KEY] = { left: Math.round(rect.left), top: Math.round(rect.top) };
+      try {
+        chrome.storage.local.set(payload);
+      } catch (e) {
+        // 忽略
+      }
+    }
+
+    // ---- 面板 ----
+    function positionPanel() {
+      var r = ball.getBoundingClientRect();
+      var pw = panel.offsetWidth || 300;
+      var ph = panel.offsetHeight || 0;
+      var gap = 10;
+      var left = r.left + r.width / 2 - pw / 2;
+      left = Math.max(8, Math.min((win.innerWidth || 0) - pw - 8, left));
+      var top;
+      if (r.top - gap - ph >= 8) {
+        top = r.top - gap - ph;
+      } else {
+        top = r.bottom + gap;
+      }
+      if (top + ph > (win.innerHeight || 0) - 8) {
+        top = Math.max(8, (win.innerHeight || 0) - ph - 8);
+      }
+      panel.style.left = Math.round(left) + 'px';
+      panel.style.top = Math.round(top) + 'px';
+    }
+    function openPanel() {
+      cancelClose();
+      if (!panel.hidden) {
+        positionPanel();
+        return;
+      }
+      panel.hidden = false;
+      positionPanel();
+      if (typeof win.requestAnimationFrame === 'function') {
+        win.requestAnimationFrame(positionPanel);
+      }
+    }
+    function closePanel() {
+      cancelClose();
+      if (panel.hidden) return;
+      panel.hidden = true;
+    }
+    function cancelClose() {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+    }
+    function scheduleClose() {
+      cancelClose();
+      closeTimer = setTimeout(closePanel, 220);
+    }
+
+    // ---- 渲染 ----
+    function renderItem(t) {
+      var item = doc.createElement('button');
+      item.type = 'button';
+      item.className = 'orby-item';
+      var name = doc.createElement('div');
+      name.className = 'orby-item-name';
+      name.textContent = t && t.name ? t.name : '未命名';
+      var preview = doc.createElement('div');
+      preview.className = 'orby-item-preview';
+      preview.textContent = t && t.content ? t.content : '';
+      item.appendChild(name);
+      item.appendChild(preview);
+      item.addEventListener('click', function () {
+        copyContent(t && t.content);
+      });
+      return item;
+    }
+    function render() {
+      body.textContent = '';
+      if (!groups || !groups.length) {
+        var empty = doc.createElement('div');
+        empty.className = 'orby-empty';
+        empty.textContent = '当前页面没有匹配的模板';
+        body.appendChild(empty);
+        return;
+      }
+      groups.forEach(function (group, idx) {
+        var section = doc.createElement('div');
+        section.className = 'orby-group';
+        var title = doc.createElement('div');
+        title.className = 'orby-group-title';
+        title.textContent = (group && group.urlPattern) || '规则 ' + (idx + 1);
+        title.title = (group && group.urlPattern) || '';
+        section.appendChild(title);
+        (group.templates || []).forEach(function (t) {
+          section.appendChild(renderItem(t));
+        });
+        body.appendChild(section);
+      });
+    }
+
+    // ---- 复制 / 提示 ----
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.hidden = false;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toast.hidden = true;
+        toastTimer = null;
+      }, 1500);
+    }
+    function copyContent(content) {
+      var cb = root.Orby && root.Orby.clipboard;
+      if (!cb || typeof cb.copyText !== 'function') {
+        showToast('复制失败，请重试');
+        return;
+      }
+      cb.copyText(content).then(
+        function (res) {
+          if (res && res.ok) {
+            showToast('已复制');
+            closePanel();
+          } else {
+            showToast('复制失败，请重试');
+          }
+        },
+        function () {
+          showToast('复制失败，请重试');
+        }
+      );
+    }
+
+    // ---- 拖拽 / 点击 ----
+    function onPointerDown(e) {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      pointerId = e.pointerId;
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      var r = ball.getBoundingClientRect();
+      origLeft = r.left;
+      origTop = r.top;
+      try {
+        ball.setPointerCapture(pointerId);
+      } catch (err) {
+        // 忽略
+      }
+      win.addEventListener('pointermove', onPointerMove, true);
+      win.addEventListener('pointerup', onPointerUp, true);
+    }
+    function onPointerMove(e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD) {
+        moved = true;
+        ball.classList.add('orby-dragging');
+        closePanel();
+      }
+      if (moved) {
+        setPosition(clampLeft(origLeft + dx), clampTop(origTop + dy));
+        if (e.cancelable) e.preventDefault();
+      }
+    }
+    function onPointerUp() {
+      if (!dragging) return;
+      dragging = false;
+      win.removeEventListener('pointermove', onPointerMove, true);
+      win.removeEventListener('pointerup', onPointerUp, true);
+      try {
+        if (ball.hasPointerCapture && ball.hasPointerCapture(pointerId)) {
+          ball.releasePointerCapture(pointerId);
+        }
+      } catch (err) {
+        // 忽略
+      }
+      ball.classList.remove('orby-dragging');
+      pointerId = null;
+      if (moved) {
+        savePosition();
+        // 拖拽结束会触发一次 click，需抑制；在 onClick 中消费，另设兜底超时复位。
+        suppressClick = true;
+        if (suppressTimer) clearTimeout(suppressTimer);
+        suppressTimer = setTimeout(function () {
+          suppressClick = false;
+          suppressTimer = null;
+        }, 500);
+      }
+    }
+    function onClick() {
+      if (suppressClick) {
+        suppressClick = false;
+        if (suppressTimer) {
+          clearTimeout(suppressTimer);
+          suppressTimer = null;
+        }
+        return;
+      }
+      if (!panel.hidden) closePanel();
+      else openPanel();
+    }
+    function onResize() {
+      var r = ball.getBoundingClientRect();
+      setPosition(clampLeft(r.left), clampTop(r.top));
+      if (!panel.hidden) positionPanel();
+    }
+
+    ball.addEventListener('pointerdown', onPointerDown);
+    ball.addEventListener('click', onClick);
+    ball.addEventListener('mouseenter', function () {
+      if (!dragging) openPanel();
+    });
+    ball.addEventListener('mouseleave', scheduleClose);
+    panel.addEventListener('mouseenter', cancelClose);
+    panel.addEventListener('mouseleave', scheduleClose);
+    win.addEventListener('resize', onResize);
+
+    loadSavedPosition();
+    render();
+
+    return {
+      update: function (nextGroups) {
+        groups = Array.isArray(nextGroups) ? nextGroups : [];
+        render();
+        if (!panel.hidden) positionPanel();
+      },
+      show: openPanel,
+      hide: closePanel,
+      isOpen: function () {
+        return !panel.hidden;
+      },
+      getHost: function () {
+        return host;
+      },
+      destroy: function () {
+        destroyed = true;
+        win.removeEventListener('resize', onResize);
+        win.removeEventListener('pointermove', onPointerMove, true);
+        win.removeEventListener('pointerup', onPointerUp, true);
+        if (closeTimer) clearTimeout(closeTimer);
+        if (toastTimer) clearTimeout(toastTimer);
+        if (suppressTimer) clearTimeout(suppressTimer);
+        if (host.parentNode) host.parentNode.removeChild(host);
+      }
+    };
+  }
+
+  var api = { create: create };
+
+  if (root) {
+    root.Orby = root.Orby || {};
+    root.Orby.ball = api;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
