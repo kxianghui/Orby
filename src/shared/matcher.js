@@ -47,6 +47,23 @@
     }
   }
 
+  // 匹配一条规则的模式串：支持用 `|` 分隔多个 URL，任一命中即可。
+  // 若整串是单个正则（/.../flags），则整体按正则处理，避免把正则里的 | 拆开。
+  function matchesUrlPattern(url, patternString) {
+    if (typeof patternString !== 'string') return false;
+    var whole = patternString.trim();
+    if (!whole) return false;
+    if (isRegexPattern(whole)) {
+      return matchesUrl(url, whole);
+    }
+    var parts = whole.split('|');
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i].trim();
+      if (p && matchesUrl(url, p)) return true;
+    }
+    return false;
+  }
+
   // 返回所有命中的规则（保持配置顺序）。
   function matchRules(url, rules) {
     var list = Array.isArray(rules) ? rules : [];
@@ -54,13 +71,13 @@
       return (
         rule &&
         typeof rule.urlPattern === 'string' &&
-        matchesUrl(url, rule.urlPattern)
+        matchesUrlPattern(url, rule.urlPattern)
       );
     });
   }
 
   // 合并命中规则下的模板：按规则顺序、按内容去重、按规则分组。
-  // 返回 [{ ruleId, urlPattern, templates: [...] }]，空组会被丢弃。
+  // 返回 [{ ruleId, alias, urlPattern, templates: [...] }]，空组会被丢弃。
   function collectTemplates(matchedRules) {
     var seen = {};
     var groups = [];
@@ -76,6 +93,7 @@
       if (kept.length) {
         groups.push({
           ruleId: rule.id,
+          alias: rule.alias || '',
           urlPattern: rule.urlPattern,
           templates: kept
         });
@@ -94,6 +112,7 @@
     isRegexPattern: isRegexPattern,
     globToRegExp: globToRegExp,
     matchesUrl: matchesUrl,
+    matchesUrlPattern: matchesUrlPattern,
     matchRules: matchRules,
     collectTemplates: collectTemplates,
     resolveTemplates: resolveTemplates

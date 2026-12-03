@@ -47,6 +47,7 @@
     var rawTemplates = Array.isArray(r.templates) ? r.templates : [];
     return {
       id: typeof r.id === 'string' && r.id ? r.id : idGen(),
+      alias: typeof r.alias === 'string' ? r.alias.trim() : '',
       urlPattern: typeof r.urlPattern === 'string' ? r.urlPattern.trim() : '',
       templates: rawTemplates.map(function (t) {
         return normalizeTemplate(t, idGen);

@@ -265,7 +265,11 @@
         section.className = 'orby-group';
         var title = doc.createElement('div');
         title.className = 'orby-group-title';
-        title.textContent = (group && group.urlPattern) || '规则 ' + (idx + 1);
+        var label =
+          group && group.alias && group.alias.trim()
+            ? group.alias
+            : (group && group.urlPattern) || '规则 ' + (idx + 1);
+        title.textContent = label;
         title.title = (group && group.urlPattern) || '';
         section.appendChild(title);
         (group.templates || []).forEach(function (t) {

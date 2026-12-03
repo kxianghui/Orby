@@ -61,15 +61,31 @@
     idxBadge.className = 'rule-index';
     idxBadge.textContent = '规则 ' + (index + 1);
 
+    var fields = document.createElement('div');
+    fields.className = 'rule-fields';
+
+    var alias = document.createElement('input');
+    alias.type = 'text';
+    alias.className = 'rule-alias';
+    alias.placeholder = '别名（可选，非空时显示在悬浮球面板标题）';
+    alias.value = rule.alias || '';
+    alias.addEventListener('input', function () {
+      rule.alias = alias.value;
+      scheduleSave();
+    });
+
     var pattern = document.createElement('input');
     pattern.type = 'text';
     pattern.className = 'rule-pattern';
-    pattern.placeholder = 'URL 匹配模式，例如 https://example.com/*';
+    pattern.placeholder = 'URL 匹配模式，多个用 | 分隔，如 https://a.com/*|https://b.com/*';
     pattern.value = rule.urlPattern;
     pattern.addEventListener('input', function () {
       rule.urlPattern = pattern.value;
       scheduleSave();
     });
+
+    fields.appendChild(alias);
+    fields.appendChild(pattern);
 
     var delRule = document.createElement('button');
     delRule.type = 'button';
@@ -85,7 +101,7 @@
     });
 
     head.appendChild(idxBadge);
-    head.appendChild(pattern);
+    head.appendChild(fields);
     head.appendChild(delRule);
 
     var templates = document.createElement('div');
@@ -162,6 +178,7 @@
   function addRule() {
     state.rules.push({
       id: cfg.genId(),
+      alias: '',
       urlPattern: '',
       templates: [{ id: cfg.genId(), name: '', content: '' }]
     });
@@ -207,7 +224,10 @@
       box.className = 'test-group';
       var title = document.createElement('div');
       title.className = 'test-group-title';
-      title.textContent = group.urlPattern;
+      title.textContent =
+        group.alias && group.alias.trim()
+          ? group.alias + ' — ' + group.urlPattern
+          : group.urlPattern;
       box.appendChild(title);
       var ul = document.createElement('ul');
       group.templates.forEach(function (t) {

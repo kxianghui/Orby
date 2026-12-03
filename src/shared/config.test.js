@@ -91,3 +91,23 @@ test('完全没有 crypto 时 genId 兜底仍返回字符串', () => {
   assert.strictEqual(typeof id, 'string');
   assert.ok(id.length > 0);
 });
+
+test('规则别名缺失时默认为空串，存在时去除首尾空白', () => {
+  const c = config.normalizeConfig({
+    rules: [
+      { urlPattern: 'a', templates: [{ content: 'x' }] },
+      { alias: '  我的规则  ', urlPattern: 'b', templates: [{ content: 'y' }] }
+    ]
+  });
+  assert.strictEqual(c.rules[0].alias, '');
+  assert.strictEqual(c.rules[1].alias, '我的规则');
+});
+
+test('导入导出保留别名', () => {
+  const back = config.importJSON(
+    config.exportJSON({
+      rules: [{ alias: '文档站', urlPattern: 'https://a.com/*', templates: [{ content: 'c' }] }]
+    })
+  );
+  assert.strictEqual(back.rules[0].alias, '文档站');
+});

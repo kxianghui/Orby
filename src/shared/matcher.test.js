@@ -117,3 +117,31 @@ test('未命中任何规则返回空数组', () => {
     []
   );
 });
+
+test('matchesUrlPattern：以 | 分隔的多个 URL，任一命中即可', () => {
+  const pat = 'https://a.com/*|https://b.com/docs/*';
+  assert.ok(matcher.matchesUrlPattern('https://a.com/x', pat));
+  assert.ok(matcher.matchesUrlPattern('https://b.com/docs/y', pat));
+  assert.strictEqual(matcher.matchesUrlPattern('https://c.com/x', pat), false);
+});
+
+test('matchesUrlPattern：忽略分段两侧空白与空段', () => {
+  const pat = '  https://a.com/*  |  | https://b.com/* ';
+  assert.ok(matcher.matchesUrlPattern('https://a.com/x', pat));
+  assert.ok(matcher.matchesUrlPattern('https://b.com/x', pat));
+});
+
+test('matchesUrlPattern：正则内部含 | 不会被拆开', () => {
+  const pat = '/^https:\\/\\/(a|b)\\.com\\/.*/';
+  assert.ok(matcher.matchesUrlPattern('https://a.com/x', pat));
+  assert.ok(matcher.matchesUrlPattern('https://b.com/x', pat));
+  assert.strictEqual(matcher.matchesUrlPattern('https://c.com/x', pat), false);
+});
+
+test('多 URL 规则经 resolveTemplates 命中并在分组带出别名', () => {
+  const groups = matcher.resolveTemplates('https://b.com/x', [
+    { id: 'r1', alias: 'AB 站点', urlPattern: 'https://a.com/*|https://b.com/*', templates: [{ content: 'c' }] }
+  ]);
+  assert.strictEqual(groups.length, 1);
+  assert.strictEqual(groups[0].alias, 'AB 站点');
+});
