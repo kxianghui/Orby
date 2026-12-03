@@ -20,6 +20,14 @@
   var toastTimer = null;
   var dragState = null; // 当前拖拽中的模板：{ rule, index }
 
+  // 各输入框最大长度（模板内容不限制）。
+  var LIMITS = {
+    testUrl: 1000,
+    alias: 60,
+    urlPattern: 500,
+    templateName: 60
+  };
+
   // ---------- 持久化 ----------
   function scheduleSave() {
     if (saveTimer) clearTimeout(saveTimer);
@@ -68,6 +76,7 @@
     var alias = document.createElement('input');
     alias.type = 'text';
     alias.className = 'rule-alias';
+    alias.maxLength = LIMITS.alias;
     alias.placeholder = '别名（可选，非空时显示在悬浮球面板标题）';
     alias.value = rule.alias || '';
     alias.addEventListener('input', function () {
@@ -78,6 +87,7 @@
     var pattern = document.createElement('input');
     pattern.type = 'text';
     pattern.className = 'rule-pattern';
+    pattern.maxLength = LIMITS.urlPattern;
     pattern.placeholder = 'URL 匹配模式，多个用 | 分隔，如 https://a.com/*|https://b.com/*';
     pattern.value = rule.urlPattern;
     pattern.addEventListener('input', function () {
@@ -259,6 +269,7 @@
     var name = document.createElement('input');
     name.type = 'text';
     name.className = 'template-name';
+    name.maxLength = LIMITS.templateName;
     name.placeholder = '模板名称（可选）';
     name.value = template.name;
     name.addEventListener('input', function () {
@@ -445,6 +456,7 @@
   }
 
   // ---------- 事件绑定 ----------
+  testUrlInput.maxLength = LIMITS.testUrl;
   document.getElementById('add-rule').addEventListener('click', addRule);
   document.getElementById('test-btn').addEventListener('click', runTest);
   testUrlInput.addEventListener('keydown', function (e) {
