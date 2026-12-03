@@ -36,6 +36,36 @@
     return svg;
   }
 
+  // 齿轮（设置）图标。
+  function makeGearIcon(doc) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = doc.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var circle = doc.createElementNS(NS, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '3');
+    circle.setAttribute('stroke', 'currentColor');
+    circle.setAttribute('stroke-width', '1.8');
+
+    var path = doc.createElementNS(NS, 'path');
+    path.setAttribute(
+      'd',
+      'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'
+    );
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+
+    svg.appendChild(circle);
+    svg.appendChild(path);
+    return svg;
+  }
+
   function ensureDefined() {
     // 注意：某些内容脚本环境里 customElements 可能是 null，
     // typeof null === 'object'，必须显式判断 null。
@@ -101,7 +131,22 @@
 
     var header = doc.createElement('div');
     header.className = 'orby-panel-header';
-    header.textContent = 'Orby';
+    var title = doc.createElement('span');
+    title.className = 'orby-panel-title';
+    title.textContent = 'Orby';
+    var gear = doc.createElement('button');
+    gear.type = 'button';
+    gear.className = 'orby-gear';
+    gear.title = '打开配置';
+    gear.setAttribute('aria-label', '打开配置');
+    gear.appendChild(makeGearIcon(doc));
+    gear.addEventListener('click', function () {
+      closePanel();
+      openOptions();
+    });
+    header.appendChild(title);
+    header.appendChild(gear);
+
     var body = doc.createElement('div');
     body.className = 'orby-panel-body';
     panel.appendChild(header);
@@ -233,19 +278,45 @@
       closeTimer = setTimeout(closePanel, 220);
     }
 
+    // 打开扩展配置页。优先用官方 API，退回到在新标签页打开选项页。
+    function openOptions() {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime) {
+          if (typeof chrome.runtime.openOptionsPage === 'function') {
+            chrome.runtime.openOptionsPage();
+            return;
+          }
+          if (typeof chrome.runtime.getURL === 'function' && win && typeof win.open === 'function') {
+            win.open(chrome.runtime.getURL('src/options/options.html'), '_blank');
+          }
+        }
+      } catch (e) {
+        // 忽略
+      }
+    }
+
     // ---- 渲染 ----
     function renderItem(t) {
       var item = doc.createElement('button');
       item.type = 'button';
       item.className = 'orby-item';
+      var main = doc.createElement('div');
+      main.className = 'orby-item-main';
       var name = doc.createElement('div');
       name.className = 'orby-item-name';
       name.textContent = t && t.name ? t.name : '未命名';
       var preview = doc.createElement('div');
       preview.className = 'orby-item-preview';
       preview.textContent = t && t.content ? t.content : '';
-      item.appendChild(name);
-      item.appendChild(preview);
+      main.appendChild(name);
+      main.appendChild(preview);
+      var copyHint = doc.createElement('span');
+      copyHint.className = 'orby-item-copy';
+      copyHint.title = '复制';
+      copyHint.setAttribute('aria-hidden', 'true');
+      copyHint.appendChild(makeCopyIcon(doc));
+      item.appendChild(main);
+      item.appendChild(copyHint);
       item.addEventListener('click', function () {
         copyContent(t && t.content);
       });
