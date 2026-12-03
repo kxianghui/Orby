@@ -18,6 +18,7 @@
   var importFile = document.getElementById('import-file');
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
+  var dragState = null; // 当前拖拽中的模板：{ rule, index }
 
   // ---------- 持久化 ----------
   function scheduleSave() {
@@ -135,9 +136,51 @@
     return card;
   }
 
+  // 六个圆点组成的拖拽手柄图标。
+  function makeGripIcon() {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 10 16');
+    svg.setAttribute('width', '10');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    var pts = [[2, 3], [8, 3], [2, 8], [8, 8], [2, 13], [8, 13]];
+    for (var i = 0; i < pts.length; i++) {
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', String(pts[i][0]));
+      c.setAttribute('cy', String(pts[i][1]));
+      c.setAttribute('r', '1.4');
+      svg.appendChild(c);
+    }
+    return svg;
+  }
+
+  // 清除所有模板行上的拖放指示线。
+  function clearDropMarkers() {
+    var marked = document.querySelectorAll('.template-drop-before, .template-drop-after');
+    for (var i = 0; i < marked.length; i++) {
+      marked[i].classList.remove('template-drop-before', 'template-drop-after');
+    }
+  }
+
   function renderTemplate(rule, template, tIndex) {
     var row = document.createElement('div');
     row.className = 'template';
+    row.draggable = false;
+
+    // 手柄按下时才把整行设为可拖拽，避免影响输入框内的文本选择。
+    var handle = document.createElement('span');
+    handle.className = 'template-drag';
+    handle.title = '拖拽调整顺序';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.appendChild(makeGripIcon());
+    handle.addEventListener('mousedown', function () {
+      row.draggable = true;
+    });
+    handle.addEventListener('mouseup', function () {
+      if (!dragState) row.draggable = false;
+    });
 
     var name = document.createElement('input');
     name.type = 'text';
@@ -168,6 +211,52 @@
       scheduleSave();
     });
 
+    // 仅在所属规则内部的模板之间拖拽排序（规则之间保持自然顺序）。
+    row.addEventListener('dragstart', function (e) {
+      dragState = { rule: rule, index: tIndex };
+      row.classList.add('template-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', template.id || String(tIndex));
+      }
+    });
+    row.addEventListener('dragend', function () {
+      row.draggable = false;
+      row.classList.remove('template-dragging');
+      dragState = null;
+      clearDropMarkers();
+    });
+    row.addEventListener('dragover', function (e) {
+      if (!dragState || dragState.rule !== rule) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropMarkers();
+      var rect = row.getBoundingClientRect();
+      var after = e.clientY > rect.top + rect.height / 2;
+      row.classList.add(after ? 'template-drop-after' : 'template-drop-before');
+    });
+    row.addEventListener('dragleave', function () {
+      row.classList.remove('template-drop-before', 'template-drop-after');
+    });
+    row.addEventListener('drop', function (e) {
+      if (!dragState || dragState.rule !== rule) return;
+      e.preventDefault();
+      var rect = row.getBoundingClientRect();
+      var after = e.clientY > rect.top + rect.height / 2;
+      var from = dragState.index;
+      var to = tIndex + (after ? 1 : 0);
+      if (from < to) to -= 1;
+      clearDropMarkers();
+      dragState = null;
+      if (from !== to) {
+        var moved = rule.templates.splice(from, 1)[0];
+        rule.templates.splice(to, 0, moved);
+        render();
+        scheduleSave();
+      }
+    });
+
+    row.appendChild(handle);
     row.appendChild(name);
     row.appendChild(content);
     row.appendChild(del);

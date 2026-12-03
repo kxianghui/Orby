@@ -260,10 +260,47 @@ textarea {
   grid-template-columns: 200px 1fr auto;
   gap: 8px;
   align-items: start;
-  padding: 10px;
+  position: relative;
+  padding: 10px 10px 10px 32px;
   border: 1px dashed var(--line);
   border-radius: 10px;
   background: #fbfbfe;
+}
+
+.template-drag {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b0b5c4;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.template-drag:hover {
+  color: var(--accent);
+}
+
+.template-drag:active {
+  cursor: grabbing;
+}
+
+.template-dragging {
+  opacity: 0.5;
+}
+
+.template-drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+
+.template-drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent);
 }
 
 .template .template-content {
