@@ -468,7 +468,7 @@
           addBtn.setAttribute('aria-label', '增加模板');
           addBtn.appendChild(makePlusIcon(doc));
           addBtn.addEventListener('click', function () {
-            showAddForm(section, group);
+            showAddForm(section, head, group);
           });
           head.appendChild(addBtn);
         }
@@ -491,7 +491,7 @@
     }
 
     // 在指定规则分组下展开「增加模板」表单，保存后交给 onAddTemplate 持久化。
-    function showAddForm(section, group) {
+    function showAddForm(section, head, group) {
       if (section.querySelector('.orby-add-form')) return;
       formOpen = true;
 
@@ -562,7 +562,8 @@
         if (e.key === 'Escape') teardown();
       });
 
-      section.appendChild(form);
+      // 插到规则名下方、模板项顶部。
+      section.insertBefore(form, head.nextSibling);
       contentArea.focus();
     }
 

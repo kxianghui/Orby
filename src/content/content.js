@@ -15,6 +15,8 @@
   var controller = null;
   var lastUrl = win.location.href;
   var pollTimer = null;
+  var disabled = false; // 当前标签页是否被「临时关闭」
+  var lastReportedUrl = null;
 
   // 计算当前页面应展示的模板分组（按规则顺序、去重、分组）。
   function computeGroups() {
@@ -35,7 +37,8 @@
       }
       if (!rule) return false;
       if (!Array.isArray(rule.templates)) rule.templates = [];
-      rule.templates.push({
+      // 新增的模板插入到规则最前面（不要放末尾）。
+      rule.templates.unshift({
         id: configApi.genId(),
         name: template && typeof template.name === 'string' ? template.name : '',
         content: template && typeof template.content === 'string' ? template.content : ''
@@ -46,14 +49,29 @@
     });
   }
 
-  // 根据当前配置与 URL 决定注入 / 更新 / 移除悬浮球。
+  // 通知后台重算工具栏图标（主要用于 SPA 改 URL，后台感知不到 pushState），按 URL 去重。
+  function reportState() {
+    if (win.location.href === lastReportedUrl) return;
+    lastReportedUrl = win.location.href;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'orby:recompute', url: win.location.href }, function () {
+        void chrome.runtime.lastError; // 后台未就绪时忽略
+      });
+    } catch (e) {
+      // 扩展上下文失效等场景忽略
+    }
+  }
+
+  // 根据当前配置、URL 与是否被临时关闭，决定注入 / 更新 / 移除悬浮球。
   function apply() {
     var groups = computeGroups();
-    if (!groups || groups.length === 0) {
+    if (disabled || !groups || groups.length === 0) {
       if (controller) {
         controller.destroy();
         controller = null;
       }
+      reportState();
       return;
     }
     if (!controller) {
@@ -64,22 +82,40 @@
           onAddTemplate: addTemplate
         });
       } catch (e) {
-        console.error('[Orby] 创建悬浮球失败', e);
         return;
       }
     }
     controller.update(groups);
+    reportState();
+  }
+
+  // 向后台询问本标签页是否已被临时关闭（内容脚本读不到 storage.session，需经后台）。
+  function getInitialDisabled() {
+    return new Promise(function (resolve) {
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
+        resolve(false);
+        return;
+      }
+      try {
+        chrome.runtime.sendMessage({ type: 'orby:init' }, function (res) {
+          void chrome.runtime.lastError;
+          resolve(!!(res && res.disabled));
+        });
+      } catch (e) {
+        resolve(false);
+      }
+    });
   }
 
   function loadAndApply() {
-    return configApi.loadConfig().then(
-      function (cfg) {
-        currentConfig = cfg;
+    return Promise.all([configApi.loadConfig(), getInitialDisabled()]).then(
+      function (results) {
+        currentConfig = results[0];
+        disabled = results[1];
         apply();
       },
       function (e) {
         // 读取失败时不做任何注入，保持页面原样
-        console.error('[Orby] 读取配置失败', e);
       }
     );
   }
@@ -109,6 +145,16 @@
 
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener(onStorageChanged);
+  }
+
+  // 后台点击图标切换「临时关闭」后通知内容脚本销毁 / 恢复悬浮球。
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(function (msg) {
+      if (msg && msg.type === 'orby:setDisabled') {
+        disabled = !!msg.disabled;
+        apply();
+      }
+    });
   }
 
   loadAndApply().then(startUrlWatcher);

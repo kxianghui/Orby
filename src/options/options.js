@@ -13,12 +13,14 @@
 
   var rulesEl = document.getElementById('rules');
   var emptyHint = document.getElementById('empty-hint');
+  var dupHint = document.getElementById('dup-hint');
   var testUrlInput = document.getElementById('test-url');
   var testResultEl = document.getElementById('test-result');
   var importFile = document.getElementById('import-file');
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
   var dragState = null; // 当前拖拽中的模板：{ rule, index }
+  var dupMap = {}; // 重复的模板内容：content -> 出现次数（仅含有重复的）
 
   // 各输入框最大长度（模板内容不限制）。
   var LIMITS = {
@@ -51,12 +53,56 @@
   }
 
   // ---------- 渲染 ----------
+  // 统计重复的模板内容：去首尾空白后相同即视为重复（与运行时按内容去重的口径一致）。
+  function collectDuplicateMap() {
+    var counts = {};
+    state.rules.forEach(function (rule) {
+      (rule.templates || []).forEach(function (t) {
+        var key = t && typeof t.content === 'string' ? t.content.trim() : '';
+        if (!key) return;
+        counts[key] = (counts[key] || 0) + 1;
+      });
+    });
+    var dup = {};
+    Object.keys(counts).forEach(function (k) {
+      if (counts[k] > 1) dup[k] = counts[k];
+    });
+    return dup;
+  }
+
+  function shortenForHint(s, max) {
+    var text = (s || '').replace(/\s+/g, ' ').trim();
+    return text.length > max ? text.slice(0, max) + '…' : text;
+  }
+
+  // 顶部提示条：有重复内容时列出重复项及出现次数。
+  function renderDuplicateHint(map) {
+    var keys = Object.keys(map);
+    if (keys.length === 0) {
+      dupHint.hidden = true;
+      dupHint.textContent = '';
+      return;
+    }
+    var total = 0;
+    var parts = keys.map(function (k) {
+      total += map[k];
+      return '「' + shortenForHint(k, 24) + '」×' + map[k];
+    });
+    dupHint.textContent =
+      '检测到 ' + keys.length + ' 组重复的模板内容（共 ' + total + ' 个模板）：' +
+      parts.join('；') +
+      '。内容相同的模板在命中同一页面时会自动去重、只保留第一条。';
+    dupHint.hidden = false;
+  }
+
   function render() {
     rulesEl.textContent = '';
+    dupMap = collectDuplicateMap();
     state.rules.forEach(function (rule, index) {
       rulesEl.appendChild(renderRule(rule, index));
     });
     emptyHint.hidden = state.rules.length > 0;
+    renderDuplicateHint(dupMap);
   }
 
   function renderRule(rule, index) {
@@ -77,7 +123,7 @@
     alias.type = 'text';
     alias.className = 'rule-alias';
     alias.maxLength = LIMITS.alias;
-    alias.placeholder = '别名（可选，非空时显示在悬浮球面板标题）';
+    alias.placeholder = '别名（可选，非空时显示在悬浮球面板标题，最多 ' + LIMITS.alias + ' 字）';
     alias.value = rule.alias || '';
     alias.addEventListener('input', function () {
       rule.alias = alias.value;
@@ -88,7 +134,7 @@
     pattern.type = 'text';
     pattern.className = 'rule-pattern';
     pattern.maxLength = LIMITS.urlPattern;
-    pattern.placeholder = 'URL 匹配模式，多个用 | 分隔，如 https://a.com/*|https://b.com/*';
+    pattern.placeholder = 'URL 匹配模式，多个用 | 分隔，如 https://a.com/*|https://b.com/*（最多 ' + LIMITS.urlPattern + ' 字）';
     pattern.value = rule.urlPattern;
     pattern.addEventListener('input', function () {
       rule.urlPattern = pattern.value;
@@ -218,8 +264,11 @@
       preview.classList.toggle('is-empty', !template.content);
     }
 
+    var changed = false;
+
     ta.addEventListener('input', function () {
       template.content = ta.value;
+      changed = true;
       scheduleSave();
       updatePreview();
     });
@@ -235,6 +284,8 @@
       template.content = ta.value;
       updatePreview();
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      // 内容变更后重渲染，刷新重复提示与标记。
+      if (changed) render();
     }
 
     closeBtn.addEventListener('click', close);
@@ -270,7 +321,7 @@
     name.type = 'text';
     name.className = 'template-name';
     name.maxLength = LIMITS.templateName;
-    name.placeholder = '模板名称（可选）';
+    name.placeholder = '模板名称（可选，最多 ' + LIMITS.templateName + ' 字）';
     name.value = template.name;
     name.addEventListener('input', function () {
       template.name = name.value;
@@ -281,7 +332,13 @@
     preview.className = 'template-preview';
     preview.textContent = previewText(template.content);
     if (!template.content) preview.classList.add('is-empty');
-    preview.title = '点击查看/编辑完整内容';
+    var dupKey = (template.content || '').trim();
+    if (dupKey && dupMap[dupKey] > 1) {
+      preview.classList.add('is-duplicate');
+      preview.title = '该内容与其他模板重复，命中同一页面时只保留第一条（点击查看/编辑）';
+    } else {
+      preview.title = '点击查看/编辑完整内容';
+    }
     preview.addEventListener('click', function () {
       openContentModal(template, preview);
     });
@@ -457,6 +514,7 @@
 
   // ---------- 事件绑定 ----------
   testUrlInput.maxLength = LIMITS.testUrl;
+  testUrlInput.placeholder = '例如 https://example.com/docs/start（最多 ' + LIMITS.testUrl + ' 字）';
   document.getElementById('add-rule').addEventListener('click', addRule);
   document.getElementById('test-btn').addEventListener('click', runTest);
   testUrlInput.addEventListener('keydown', function (e) {
