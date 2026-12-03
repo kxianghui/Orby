@@ -145,3 +145,33 @@ test('多 URL 规则经 resolveTemplates 命中并在分组带出别名', () => 
   assert.strictEqual(groups.length, 1);
   assert.strictEqual(groups[0].alias, 'AB 站点');
 });
+
+test('resolveGroups 命中但无模板的规则保留为空分组', () => {
+  const groups = matcher.resolveGroups('https://a.com/page', [
+    { id: 'r1', alias: 'A 站', urlPattern: 'https://a.com/*', templates: [] }
+  ]);
+  assert.strictEqual(groups.length, 1);
+  assert.strictEqual(groups[0].ruleId, 'r1');
+  assert.strictEqual(groups[0].alias, 'A 站');
+  assert.deepStrictEqual(groups[0].templates, []);
+});
+
+test('resolveGroups 未命中任何规则返回空数组', () => {
+  assert.deepStrictEqual(
+    matcher.resolveGroups('https://none.com/', [
+      { id: 'r1', urlPattern: 'https://a.com/*', templates: [] }
+    ]),
+    []
+  );
+});
+
+test('resolveGroups 混合命中：有模板保留模板，无模板保留空分组且维持顺序', () => {
+  const groups = matcher.resolveGroups('https://a.com/x', [
+    { id: 'r1', urlPattern: 'https://a.com/*', templates: [{ id: 't1', name: 'N', content: 'C1' }] },
+    { id: 'r2', urlPattern: 'https://a.com/*', templates: [] },
+    { id: 'r3', urlPattern: 'https://b.com/*', templates: [{ id: 't2', name: 'N', content: 'C2' }] }
+  ]);
+  assert.deepStrictEqual(groups.map((g) => g.ruleId), ['r1', 'r2']);
+  assert.deepStrictEqual(groups[0].templates.map((t) => t.content), ['C1']);
+  assert.deepStrictEqual(groups[1].templates, []);
+});

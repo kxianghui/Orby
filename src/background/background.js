@@ -50,13 +50,13 @@ try {
     }
   }
 
-  // 依据配置判断给定 URL 是否命中任意规则。
+  // 依据配置判断给定 URL 是否命中任意规则（命中即视为可注入，含未配置模板的规则）。
   function computeMatched(url, config) {
     var matcher = self.Orby && self.Orby.matcher;
     if (!matcher || typeof url !== 'string') return false;
     var rules = config && Array.isArray(config.rules) ? config.rules : [];
     try {
-      return matcher.resolveTemplates(url, rules).length > 0;
+      return matcher.matchRules(url, rules).length > 0;
     } catch (e) {
       return false;
     }

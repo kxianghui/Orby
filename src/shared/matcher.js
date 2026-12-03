@@ -76,9 +76,10 @@
     });
   }
 
-  // 合并命中规则下的模板：按规则顺序、按内容去重、按规则分组。
-  // 返回 [{ ruleId, alias, urlPattern, templates: [...] }]，空组会被丢弃。
-  function collectTemplates(matchedRules) {
+  // 合并规则下的模板：按规则顺序、按内容去重、按规则分组。
+  // keepEmpty=true 时保留「未配置模板」的命中规则分组（templates 为空数组），
+  // 供悬浮球使用：规则命中即注入，便于就地新增模板。
+  function buildGroups(matchedRules, keepEmpty) {
     var seen = {};
     var groups = [];
     (Array.isArray(matchedRules) ? matchedRules : []).forEach(function (rule) {
@@ -90,7 +91,7 @@
         seen[key] = true;
         kept.push(t);
       });
-      if (kept.length) {
+      if (kept.length || keepEmpty) {
         groups.push({
           ruleId: rule.id,
           alias: rule.alias || '',
@@ -102,9 +103,20 @@
     return groups;
   }
 
-  // 便捷入口：给定 URL 与规则列表，直接返回分组后的模板集合。
+  // 合并命中规则下的模板：返回 [{ ruleId, alias, urlPattern, templates: [...] }]，空组会被丢弃。
+  function collectTemplates(matchedRules) {
+    return buildGroups(matchedRules, false);
+  }
+
+  // 便捷入口：给定 URL 与规则列表，直接返回分组后的模板集合（丢弃空组）。
   function resolveTemplates(url, rules) {
     return collectTemplates(matchRules(url, rules));
+  }
+
+  // 便捷入口：返回所有命中规则的分组，保留未配置模板的规则（templates 为空数组）。
+  // 悬浮球据此决定是否注入，并渲染可新增模板的空分组。
+  function resolveGroups(url, rules) {
+    return buildGroups(matchRules(url, rules), true);
   }
 
   var api = {
@@ -115,7 +127,8 @@
     matchesUrlPattern: matchesUrlPattern,
     matchRules: matchRules,
     collectTemplates: collectTemplates,
-    resolveTemplates: resolveTemplates
+    resolveTemplates: resolveTemplates,
+    resolveGroups: resolveGroups
   };
 
   if (root) {

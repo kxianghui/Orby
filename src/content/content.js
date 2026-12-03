@@ -18,10 +18,11 @@
   var disabled = false; // 当前标签页是否被「临时关闭」
   var lastReportedUrl = null;
 
-  // 计算当前页面应展示的模板分组（按规则顺序、去重、分组）。
+  // 计算当前页面命中的规则分组（按规则顺序、去重、分组）。
+  // 保留「未配置模板」的命中规则：规则命中即注入悬浮球，便于就地新增模板。
   function computeGroups() {
     var rules = currentConfig && Array.isArray(currentConfig.rules) ? currentConfig.rules : [];
-    return matcherApi.resolveTemplates(win.location.href, rules);
+    return matcherApi.resolveGroups(win.location.href, rules);
   }
 
   // 把面板里新增的模板写回对应规则（写后 storage 变更会自动刷新面板）。
