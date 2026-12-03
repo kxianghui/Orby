@@ -23,9 +23,9 @@
   // 各输入框最大长度（模板内容不限制）。
   var LIMITS = {
     testUrl: 1000,
-    alias: 60,
+    alias: 30,
     urlPattern: 500,
-    templateName: 60
+    templateName: 30
   };
 
   // ---------- 持久化 ----------
