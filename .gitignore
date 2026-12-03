@@ -13,3 +13,6 @@ Thumbs.db
 # Temporary
 *.tmp
 *.bak
+
+# Internal docs / drafts
+.ai-raw/
