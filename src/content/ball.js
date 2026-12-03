@@ -75,9 +75,9 @@
     svg.setAttribute('aria-hidden', 'true');
 
     var path = doc.createElementNS(NS, 'path');
-    path.setAttribute('d', 'M12 5v14M5 12h14');
+    path.setAttribute('d', 'M12 4v16M4 12h16');
     path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-width', '2.2');
     path.setAttribute('stroke-linecap', 'round');
 
     svg.appendChild(path);
