@@ -4,7 +4,7 @@
 
   var HOST_TAG = 'orby-host';
   var POS_KEY = 'ballPosition';
-  var BALL_SIZE = 52;
+  var BALL_SIZE = 47;
   var MARGIN = 24;
   var DRAG_THRESHOLD = 4;
 
