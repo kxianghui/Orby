@@ -192,10 +192,34 @@
     searchBtn.title = '按模板名搜索';
     searchBtn.setAttribute('aria-label', '按模板名搜索');
     searchBtn.appendChild(makeSearchIcon(doc));
-    searchBtn.addEventListener('click', toggleSearch);
+    searchBtn.addEventListener('click', openSearch);
+
+    // 搜索输入框内联在标题行：点击放大镜后就地替换，不另起一行、不挤下内容。
+    var searchInput = doc.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'orby-search-input';
+    searchInput.placeholder = '按模板名搜索';
+    searchInput.hidden = true;
+    searchInput.addEventListener('input', function () {
+      query = searchInput.value;
+      render();
+    });
+    searchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') resetSearch();
+    });
+
+    var searchClear = doc.createElement('button');
+    searchClear.type = 'button';
+    searchClear.className = 'orby-search-clear';
+    searchClear.title = '关闭搜索';
+    searchClear.textContent = '×';
+    searchClear.hidden = true;
+    searchClear.addEventListener('click', resetSearch);
 
     headLeft.appendChild(title);
     headLeft.appendChild(searchBtn);
+    headLeft.appendChild(searchInput);
+    headLeft.appendChild(searchClear);
 
     var gear = doc.createElement('button');
     gear.type = 'button';
@@ -211,43 +235,9 @@
     header.appendChild(headLeft);
     header.appendChild(gear);
 
-    // 搜索栏（默认隐藏，点击标题右侧放大镜展开；按模板名过滤）。
-    var searchBar = doc.createElement('div');
-    searchBar.className = 'orby-search';
-    searchBar.hidden = true;
-    var searchInput = doc.createElement('input');
-    searchInput.type = 'text';
-    searchInput.className = 'orby-search-input';
-    searchInput.placeholder = '按模板名搜索';
-    searchInput.addEventListener('input', function () {
-      query = searchInput.value;
-      render();
-    });
-    searchInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        searchInput.value = '';
-        query = '';
-        render();
-      }
-    });
-    var searchClear = doc.createElement('button');
-    searchClear.type = 'button';
-    searchClear.className = 'orby-search-clear';
-    searchClear.title = '清空';
-    searchClear.textContent = '×';
-    searchClear.addEventListener('click', function () {
-      searchInput.value = '';
-      query = '';
-      render();
-      searchInput.focus();
-    });
-    searchBar.appendChild(searchInput);
-    searchBar.appendChild(searchClear);
-
     var body = doc.createElement('div');
     body.className = 'orby-panel-body';
     panel.appendChild(header);
-    panel.appendChild(searchBar);
     panel.appendChild(body);
 
     var toast = doc.createElement('div');
@@ -381,21 +371,18 @@
       closeTimer = setTimeout(closePanel, 220);
     }
 
-    // 展开 / 收起按模板名搜索栏。
-    function toggleSearch() {
-      if (searchBar.hidden) {
-        searchBar.hidden = false;
-        searchBtn.classList.add('orby-active');
-        positionPanel();
-        searchInput.focus();
-      } else {
-        resetSearch();
-        positionPanel();
-      }
+    // 点击放大镜：隐藏放大镜，就地显示输入框并聚焦。
+    function openSearch() {
+      searchBtn.hidden = true;
+      searchInput.hidden = false;
+      searchClear.hidden = false;
+      searchInput.focus();
     }
+    // 点击 ×（或按 Esc）：清空并关闭搜索，恢复放大镜。
     function resetSearch() {
-      searchBar.hidden = true;
-      searchBtn.classList.remove('orby-active');
+      searchInput.hidden = true;
+      searchClear.hidden = true;
+      searchBtn.hidden = false;
       searchInput.value = '';
       if (query) {
         query = '';
