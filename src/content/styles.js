@@ -109,7 +109,7 @@
     '  justify-content: center;',
     '  width: 24px;',
     '  height: 24px;',
-    '  margin: 0;',
+    '  margin: 0 0 0 auto;',
     '  padding: 0;',
     '  border: 0;',
     '  border-radius: 6px;',
