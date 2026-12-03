@@ -175,6 +175,7 @@
     var toastTimer = null;
     var suppressTimer = null;
     var destroyed = false;
+    var formOpen = false;
 
     // ---- 位置 ----
     function ballSize() {
@@ -266,6 +267,7 @@
       cancelClose();
       if (panel.hidden) return;
       panel.hidden = true;
+      clearForms();
     }
     function cancelClose() {
       if (closeTimer) {
@@ -275,6 +277,7 @@
     }
     function scheduleClose() {
       cancelClose();
+      if (formOpen) return;
       closeTimer = setTimeout(closePanel, 220);
     }
 
@@ -319,6 +322,7 @@
     }
     function render() {
       body.textContent = '';
+      formOpen = false;
       if (!groups || !groups.length) {
         var empty = doc.createElement('div');
         empty.className = 'orby-empty';
@@ -341,8 +345,109 @@
         (group.templates || []).forEach(function (t) {
           section.appendChild(renderItem(t));
         });
+        if (group && group.ruleId) {
+          var addBtn = doc.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'orby-add';
+          addBtn.textContent = '＋ 新增模板';
+          addBtn.addEventListener('click', function () {
+            showAddForm(section, addBtn, group);
+          });
+          section.appendChild(addBtn);
+        }
         body.appendChild(section);
       });
+    }
+
+    // 在指定规则分组下展开「新增模板」表单，保存后交给 onAddTemplate 持久化。
+    function showAddForm(section, addBtn, group) {
+      if (section.querySelector('.orby-add-form')) return;
+      formOpen = true;
+      addBtn.hidden = true;
+
+      var form = doc.createElement('div');
+      form.className = 'orby-add-form';
+
+      var nameInput = doc.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'orby-add-name';
+      nameInput.placeholder = '模板名（可选）';
+
+      var contentArea = doc.createElement('textarea');
+      contentArea.className = 'orby-add-content';
+      contentArea.placeholder = '模板内容';
+      contentArea.rows = 3;
+
+      var actions = doc.createElement('div');
+      actions.className = 'orby-add-actions';
+      var cancelBtn = doc.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'orby-add-cancel';
+      cancelBtn.textContent = '取消';
+      var saveBtn = doc.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'orby-add-save';
+      saveBtn.textContent = '保存';
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
+
+      form.appendChild(nameInput);
+      form.appendChild(contentArea);
+      form.appendChild(actions);
+
+      function teardown() {
+        if (form.parentNode) form.parentNode.removeChild(form);
+        addBtn.hidden = false;
+        formOpen = !!body.querySelector('.orby-add-form');
+      }
+
+      cancelBtn.addEventListener('click', teardown);
+      saveBtn.addEventListener('click', function () {
+        var content = contentArea.value.trim();
+        if (!content) {
+          showToast('请填写模板内容');
+          contentArea.focus();
+          return;
+        }
+        var cb = options.onAddTemplate;
+        var result =
+          typeof cb === 'function'
+            ? cb(group.ruleId, { name: nameInput.value.trim(), content: content })
+            : null;
+        teardown();
+        if (result && typeof result.then === 'function') {
+          result.then(
+            function (ok) {
+              showToast(ok === false ? '添加失败' : '已添加');
+            },
+            function () {
+              showToast('添加失败');
+            }
+          );
+        } else {
+          showToast('已添加');
+        }
+      });
+
+      contentArea.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') teardown();
+      });
+
+      section.appendChild(form);
+      contentArea.focus();
+    }
+
+    // 关闭面板时清理残留的表单，恢复被隐藏的「新增模板」入口。
+    function clearForms() {
+      var forms = body.querySelectorAll('.orby-add-form');
+      for (var i = 0; i < forms.length; i++) {
+        if (forms[i].parentNode) forms[i].parentNode.removeChild(forms[i]);
+      }
+      var hiddenAdds = body.querySelectorAll('.orby-add');
+      for (var j = 0; j < hiddenAdds.length; j++) {
+        hiddenAdds[j].hidden = false;
+      }
+      formOpen = false;
     }
 
     // ---- 复制 / 提示 ----

@@ -22,10 +22,33 @@
     return matcherApi.resolveTemplates(win.location.href, rules);
   }
 
+  // 把面板里新增的模板写回对应规则（写后 storage 变更会自动刷新面板）。
+  function addTemplate(ruleId, template) {
+    return configApi.loadConfig().then(function (cfg) {
+      var rules = cfg && Array.isArray(cfg.rules) ? cfg.rules : [];
+      var rule = null;
+      for (var i = 0; i < rules.length; i++) {
+        if (rules[i].id === ruleId) {
+          rule = rules[i];
+          break;
+        }
+      }
+      if (!rule) return false;
+      if (!Array.isArray(rule.templates)) rule.templates = [];
+      rule.templates.push({
+        id: configApi.genId(),
+        name: template && typeof template.name === 'string' ? template.name : '',
+        content: template && typeof template.content === 'string' ? template.content : ''
+      });
+      return configApi.saveConfig(cfg).then(function () {
+        return true;
+      });
+    });
+  }
+
   // 根据当前配置与 URL 决定注入 / 更新 / 移除悬浮球。
   function apply() {
     var groups = computeGroups();
-    console.debug('[Orby] href=' + win.location.href + ' 命中分组=' + groups.length);
     if (!groups || groups.length === 0) {
       if (controller) {
         controller.destroy();
@@ -35,7 +58,11 @@
     }
     if (!controller) {
       try {
-        controller = ballApi.create({ document: win.document, window: win });
+        controller = ballApi.create({
+          document: win.document,
+          window: win,
+          onAddTemplate: addTemplate
+        });
       } catch (e) {
         console.error('[Orby] 创建悬浮球失败', e);
         return;
@@ -48,7 +75,6 @@
     return configApi.loadConfig().then(
       function (cfg) {
         currentConfig = cfg;
-        console.debug('[Orby] 配置已加载，规则数=' + (cfg.rules ? cfg.rules.length : 0));
         apply();
       },
       function (e) {
