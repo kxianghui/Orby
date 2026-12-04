@@ -42,11 +42,16 @@ try {
     if (disabled && matched) title = 'Orby：已临时关闭（点击开启）';
     else if (matched) title = 'Orby：已匹配规则（点击关闭）';
     else title = 'Orby：当前页面未匹配规则';
+    // 传回调以消费 lastError：标签页已关闭时 setIcon/setTitle 会异步报
+    // “No tab with id”，try/catch 无法捕获这类异步错误。
+    var ignoreClosedTab = function () {
+      void chrome.runtime.lastError;
+    };
     try {
-      chrome.action.setIcon({ tabId: tabId, path: active ? ACTIVE_ICONS : DIM_ICONS });
-      chrome.action.setTitle({ tabId: tabId, title: title });
+      chrome.action.setIcon({ tabId: tabId, path: active ? ACTIVE_ICONS : DIM_ICONS }, ignoreClosedTab);
+      chrome.action.setTitle({ tabId: tabId, title: title }, ignoreClosedTab);
     } catch (e) {
-      // 标签页可能已关闭，忽略
+      // 同步异常兜底
     }
   }
 
