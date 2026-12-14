@@ -4,8 +4,14 @@
 
   var cfg = window.Orby && window.Orby.config;
   var matcher = window.Orby && window.Orby.matcher;
-  if (!cfg || !matcher) {
+  var i18n = window.Orby && window.Orby.i18n;
+  if (!cfg || !matcher || !i18n) {
     return;
+  }
+
+  // 取词快捷方式。
+  function t(k, p) {
+    return i18n.t(k, p);
   }
 
   var state = cfg.defaultConfig();
@@ -17,6 +23,7 @@
   var testUrlInput = document.getElementById('test-url');
   var testResultEl = document.getElementById('test-result');
   var importFile = document.getElementById('import-file');
+  var langToggle = document.getElementById('lang-toggle');
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
   var dragState = null; // 当前拖拽中的模板：{ rule, index }
@@ -36,7 +43,7 @@
     saveTimer = setTimeout(function () {
       saveTimer = null;
       cfg.saveConfig(state).catch(function () {
-        showToast('保存失败，请重试');
+        showToast(t('saveFailed'));
       });
     }, 300);
   }
@@ -86,12 +93,13 @@
     var total = 0;
     var parts = keys.map(function (k) {
       total += map[k];
-      return '「' + shortenForHint(k, 24) + '」×' + map[k];
+      return t('dupPart', { text: shortenForHint(k, 24), count: map[k] });
     });
-    dupHint.textContent =
-      '检测到 ' + keys.length + ' 组重复的模板内容（共 ' + total + ' 个模板）：' +
-      parts.join('；') +
-      '。内容相同的模板在命中同一页面时会自动去重、只保留第一条。';
+    dupHint.textContent = t('dupHint', {
+      groups: keys.length,
+      total: total,
+      parts: parts.join(t('dupJoin'))
+    });
     dupHint.hidden = false;
   }
 
@@ -114,7 +122,7 @@
 
     var idxBadge = document.createElement('span');
     idxBadge.className = 'rule-index';
-    idxBadge.textContent = '规则 ' + (index + 1);
+    idxBadge.textContent = t('ruleN', { n: index + 1 });
 
     var fields = document.createElement('div');
     fields.className = 'rule-fields';
@@ -123,7 +131,7 @@
     alias.type = 'text';
     alias.className = 'rule-alias';
     alias.maxLength = LIMITS.alias;
-    alias.placeholder = '别名（可选，非空时显示在悬浮球面板标题，最多 ' + LIMITS.alias + ' 字）';
+    alias.placeholder = t('aliasPlaceholder', { max: LIMITS.alias });
     alias.value = rule.alias || '';
     alias.addEventListener('input', function () {
       rule.alias = alias.value;
@@ -134,7 +142,7 @@
     pattern.type = 'text';
     pattern.className = 'rule-pattern';
     pattern.maxLength = LIMITS.urlPattern;
-    pattern.placeholder = 'URL 匹配模式，多个用 | 分隔，如 https://a.com/*|https://b.com/*（最多 ' + LIMITS.urlPattern + ' 字）';
+    pattern.placeholder = t('patternPlaceholder', { max: LIMITS.urlPattern });
     pattern.value = rule.urlPattern;
     pattern.addEventListener('input', function () {
       rule.urlPattern = pattern.value;
@@ -147,9 +155,9 @@
     var delRule = document.createElement('button');
     delRule.type = 'button';
     delRule.className = 'btn danger small';
-    delRule.textContent = '删除规则';
+    delRule.textContent = t('deleteRule');
     delRule.addEventListener('click', function () {
-      if (!window.confirm('确定删除「规则 ' + (index + 1) + '」及其下的所有模板吗？')) {
+      if (!window.confirm(t('confirmDeleteRule', { n: index + 1 }))) {
         return;
       }
       state.rules.splice(index, 1);
@@ -166,7 +174,7 @@
     if (rule.templates.length === 0) {
       var tip = document.createElement('p');
       tip.className = 'hint';
-      tip.textContent = '该规则下暂无模板，点击下方「添加模板」。';
+      tip.textContent = t('noTemplates');
       templates.appendChild(tip);
     }
     rule.templates.forEach(function (template, tIndex) {
@@ -178,7 +186,7 @@
     var addTemplate = document.createElement('button');
     addTemplate.type = 'button';
     addTemplate.className = 'btn small';
-    addTemplate.textContent = '+ 添加模板';
+    addTemplate.textContent = t('addTemplate');
     addTemplate.addEventListener('click', function () {
       rule.templates.push({ id: cfg.genId(), name: '', content: '' });
       render();
@@ -224,7 +232,7 @@
   var PREVIEW_MAX = 40;
   function previewText(s) {
     var text = (s || '').replace(/\s+/g, ' ').trim();
-    if (!text) return '（点击填写模板内容）';
+    if (!text) return t('previewEmpty');
     return text.length > PREVIEW_MAX ? text.slice(0, PREVIEW_MAX) + '…' : text;
   }
 
@@ -240,18 +248,18 @@
     head.className = 'orby-modal-head';
     var title = document.createElement('span');
     title.className = 'orby-modal-title';
-    title.textContent = '模板内容';
+    title.textContent = t('modalTitle');
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'orby-modal-close';
     closeBtn.textContent = '×';
-    closeBtn.title = '关闭';
+    closeBtn.title = t('close');
     head.appendChild(title);
     head.appendChild(closeBtn);
 
     var ta = document.createElement('textarea');
     ta.className = 'orby-modal-textarea';
-    ta.placeholder = '模板内容，点击悬浮球中的条目即可复制';
+    ta.placeholder = t('modalPlaceholder');
     ta.value = template.content;
 
     dialog.appendChild(head);
@@ -307,7 +315,7 @@
     // 手柄按下时才把整行设为可拖拽，避免影响输入框内的文本选择。
     var handle = document.createElement('span');
     handle.className = 'template-drag';
-    handle.title = '拖拽调整顺序';
+    handle.title = t('dragTitle');
     handle.setAttribute('aria-hidden', 'true');
     handle.appendChild(makeGripIcon());
     handle.addEventListener('mousedown', function () {
@@ -321,7 +329,7 @@
     name.type = 'text';
     name.className = 'template-name';
     name.maxLength = LIMITS.templateName;
-    name.placeholder = '模板名称（可选，最多 ' + LIMITS.templateName + ' 字）';
+    name.placeholder = t('templateNamePlaceholder', { max: LIMITS.templateName });
     name.value = template.name;
     name.addEventListener('input', function () {
       template.name = name.value;
@@ -335,9 +343,9 @@
     var dupKey = (template.content || '').trim();
     if (dupKey && dupMap[dupKey] > 1) {
       preview.classList.add('is-duplicate');
-      preview.title = '该内容与其他模板重复，命中同一页面时只保留第一条（点击查看/编辑）';
+      preview.title = t('previewDupTitle');
     } else {
-      preview.title = '点击查看/编辑完整内容';
+      preview.title = t('previewEditTitle');
     }
     preview.addEventListener('click', function () {
       openContentModal(template, preview);
@@ -346,7 +354,7 @@
     var del = document.createElement('button');
     del.type = 'button';
     del.className = 'btn danger small';
-    del.textContent = '删除';
+    del.textContent = t('delete');
     del.addEventListener('click', function () {
       rule.templates.splice(tIndex, 1);
       render();
@@ -424,7 +432,7 @@
     if (!url) {
       var tip = document.createElement('div');
       tip.className = 'test-empty';
-      tip.textContent = '请先输入一个 URL。';
+      tip.textContent = t('testNeedUrl');
       testResultEl.appendChild(tip);
       return;
     }
@@ -437,8 +445,8 @@
       var none = document.createElement('div');
       none.className = 'test-empty';
       none.textContent = matched.length
-        ? '命中了规则，但模板内容为空或全部重复。'
-        : '没有命中任何规则，该页面不会注入悬浮球。';
+        ? t('testNoContent')
+        : t('testNoMatch');
       testResultEl.appendChild(none);
       return;
     }
@@ -447,7 +455,7 @@
     var total = groups.reduce(function (n, g) {
       return n + g.templates.length;
     }, 0);
-    summary.textContent = '命中 ' + groups.length + ' 组规则，共 ' + total + ' 个模板：';
+    summary.textContent = t('testSummary', { groups: groups.length, total: total });
     testResultEl.appendChild(summary);
 
     groups.forEach(function (group) {
@@ -461,9 +469,10 @@
           : group.urlPattern;
       box.appendChild(title);
       var ul = document.createElement('ul');
-      group.templates.forEach(function (t) {
+      group.templates.forEach(function (tpl) {
         var li = document.createElement('li');
-        li.textContent = (t.name ? t.name + '：' : '') + t.content;
+        li.textContent =
+          (tpl.name ? tpl.name + t('nameSep') : '') + tpl.content;
         ul.appendChild(li);
       });
       box.appendChild(ul);
@@ -487,7 +496,7 @@
         URL.revokeObjectURL(url);
       }, 0);
     } catch (e) {
-      showToast('导出失败：' + e.message);
+      showToast(t('exportFailed', { msg: e.message }));
     }
   }
 
@@ -499,22 +508,36 @@
         state = incoming;
         render();
         scheduleSave();
-        showToast('导入成功');
+        showToast(t('importSuccess'));
       } catch (e) {
-        showToast('导入失败：' + e.message);
+        showToast(t('importFailed', { msg: e.message }));
       }
       importFile.value = '';
     };
     reader.onerror = function () {
-      showToast('文件读取失败');
+      showToast(t('fileReadFailed'));
       importFile.value = '';
     };
     reader.readAsText(file);
   }
 
+  // ---------- 语言 ----------
+  // 应用当前语言：静态文案、标题、切换按钮、整页重渲染（含测试结果）。
+  function applyLang() {
+    document.title = t('docTitle');
+    i18n.applyStatic(document);
+    langToggle.textContent = i18n.getCurrentLang() === 'zh' ? 'EN' : '中文';
+    testUrlInput.maxLength = LIMITS.testUrl;
+    testUrlInput.placeholder = t('testUrlPlaceholder', { max: LIMITS.testUrl });
+    render();
+    if (testUrlInput.value.trim()) {
+      runTest();
+    } else {
+      testResultEl.textContent = '';
+    }
+  }
+
   // ---------- 事件绑定 ----------
-  testUrlInput.maxLength = LIMITS.testUrl;
-  testUrlInput.placeholder = '例如 https://example.com/docs/start（最多 ' + LIMITS.testUrl + ' 字）';
   document.getElementById('add-rule').addEventListener('click', addRule);
   document.getElementById('test-btn').addEventListener('click', runTest);
   testUrlInput.addEventListener('keydown', function (e) {
@@ -529,10 +552,27 @@
       importConfig(importFile.files[0]);
     }
   });
+  langToggle.addEventListener('click', function () {
+    var next = i18n.getCurrentLang() === 'zh' ? 'en' : 'zh';
+    i18n.setLang(next);
+    applyLang();
+  });
+
+  // 其他上下文（如后台落盘、其他标签页）切换语言时同步本页。
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area && area !== 'local') return;
+      if (!changes || !changes[i18n.LANG_KEY]) return;
+      i18n.setCurrentLang(changes[i18n.LANG_KEY].newValue);
+      applyLang();
+    });
+  }
 
   // ---------- 启动 ----------
-  cfg.loadConfig().then(function (loaded) {
-    state = loaded;
-    render();
+  i18n.loadLang().then(function () {
+    cfg.loadConfig().then(function (loaded) {
+      state = loaded;
+      applyLang();
+    });
   });
 })();

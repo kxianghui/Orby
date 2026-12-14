@@ -28,6 +28,7 @@
       "js": [
         "src/shared/config.js",
         "src/shared/matcher.js",
+        "src/shared/i18n.js",
         "src/content/styles.js",
         "src/content/clipboard.js",
         "src/content/ball.js",

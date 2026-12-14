@@ -9,11 +9,24 @@ try {
   // 加载匹配器失败时，图标将保持默认暗色（不影响其余功能）
 }
 
+try {
+  importScripts('/src/shared/i18n.js');
+} catch (e) {
+  // 加载 i18n 失败时标题将回退为中文默认文案
+}
+
 (function () {
   'use strict';
 
   var CONFIG_KEY = 'config';
   var DISABLED_PREFIX = 'orby:disabled:';
+  var i18n = self.Orby && self.Orby.i18n;
+
+  // 取词（i18n 未就绪时回退为键名）。
+  function t(key, params) {
+    if (i18n && typeof i18n.t === 'function') return i18n.t(key, params);
+    return key;
+  }
 
   // 命中规则时用彩色图标；未命中 / 已临时关闭时用灰度图标。
   // 服务工作者里 setIcon 用相对路径会 “Failed to fetch”，必须转成完整的扩展绝对地址。
@@ -39,9 +52,9 @@ try {
     if (typeof tabId !== 'number' || !chrome.action) return;
     var active = matched && !disabled;
     var title;
-    if (disabled && matched) title = 'Orby：已临时关闭（点击开启）';
-    else if (matched) title = 'Orby：已匹配规则（点击关闭）';
-    else title = 'Orby：当前页面未匹配规则';
+    if (disabled && matched) title = t('titleDisabled');
+    else if (matched) title = t('titleMatched');
+    else title = t('titleUnmatched');
     // 传回调以消费 lastError：标签页已关闭时 setIcon/setTitle 会异步报
     // “No tab with id”，try/catch 无法捕获这类异步错误。
     var ignoreClosedTab = function () {
@@ -207,22 +220,34 @@ try {
     });
   }
 
-  // 配置变化后，重新计算当前各窗口活动标签页的图标。
+  // 配置或语言变化后，重新计算各标签页的图标与标题。
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area && area !== 'local') return; // 忽略 session（关闭状态）自身变化
-      if (!changes || !changes[CONFIG_KEY]) return;
-      var config = changes[CONFIG_KEY].newValue;
-      chrome.tabs.query({ active: true }, function (tabs) {
-        (tabs || []).forEach(function (tab) {
-          isTabDisabled(tab.id, function (disabled) {
-            setTabState(tab.id, computeMatched(tab.url, config), disabled);
+      if (!changes) return;
+      // 语言切换：更新内存语言并刷新全部标签页标题。
+      if (i18n && changes[i18n.LANG_KEY]) {
+        i18n.setCurrentLang(changes[i18n.LANG_KEY].newValue);
+        refreshAllTabs();
+      }
+      // 配置变化：重新计算当前各活动标签页的图标。
+      if (changes[CONFIG_KEY]) {
+        var config = changes[CONFIG_KEY].newValue;
+        chrome.tabs.query({ active: true }, function (tabs) {
+          (tabs || []).forEach(function (tab) {
+            isTabDisabled(tab.id, function (disabled) {
+              setTabState(tab.id, computeMatched(tab.url, config), disabled);
+            });
           });
         });
-      });
+      }
     });
   }
 
-  // 后台启动（含扩展 reload 后）先整体校准一次。
-  refreshAllTabs();
+  // 后台启动（含扩展 reload 后）先统一落盘语言并整体校准一次。
+  if (i18n && typeof i18n.ensureLang === 'function') {
+    i18n.ensureLang().then(refreshAllTabs, refreshAllTabs);
+  } else {
+    refreshAllTabs();
+  }
 })();

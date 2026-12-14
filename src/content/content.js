@@ -8,7 +8,8 @@
   var configApi = root.Orby && root.Orby.config;
   var matcherApi = root.Orby && root.Orby.matcher;
   var ballApi = root.Orby && root.Orby.ball;
-  if (!configApi || !matcherApi || !ballApi) return;
+  var i18nApi = root.Orby && root.Orby.i18n;
+  if (!configApi || !matcherApi || !ballApi || !i18nApi) return;
 
   var win = root;
   var currentConfig = null;
@@ -109,7 +110,7 @@
   }
 
   function loadAndApply() {
-    return Promise.all([configApi.loadConfig(), getInitialDisabled()]).then(
+    return Promise.all([configApi.loadConfig(), getInitialDisabled(), i18nApi.loadLang()]).then(
       function (results) {
         currentConfig = results[0];
         disabled = results[1];
@@ -121,13 +122,19 @@
     );
   }
 
-  // 配置变更时实时刷新（仅关注 config 键，忽略自身写入的 ballPosition）。
+  // 配置或语言变更时实时刷新（忽略自身写入的 ballPosition）。
   function onStorageChanged(changes, area) {
     if (area && area !== 'local') return;
-    if (!changes || !changes[configApi.CONFIG_KEY]) return;
-    var next = changes[configApi.CONFIG_KEY].newValue;
-    currentConfig = configApi.normalizeConfig(next || configApi.defaultConfig());
-    apply();
+    if (!changes) return;
+    if (changes[i18nApi.LANG_KEY]) {
+      i18nApi.setCurrentLang(changes[i18nApi.LANG_KEY].newValue);
+      if (controller && typeof controller.refreshLang === 'function') controller.refreshLang();
+    }
+    if (changes[configApi.CONFIG_KEY]) {
+      var next = changes[configApi.CONFIG_KEY].newValue;
+      currentConfig = configApi.normalizeConfig(next || configApi.defaultConfig());
+      apply();
+    }
   }
 
   // SPA 路由变化检测：pushState 无事件，用轮询兜底；popstate/hashchange 即时响应。

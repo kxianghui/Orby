@@ -7,6 +7,13 @@
   var BALL_SIZE = 47;
   var MARGIN = 24;
   var DRAG_THRESHOLD = 4;
+  var i18nApi = root.Orby && root.Orby.i18n;
+
+  // 取词（i18n 未就绪时回退为键名，避免界面崩溃）。
+  function t(key, params) {
+    if (i18nApi && typeof i18nApi.t === 'function') return i18nApi.t(key, params);
+    return key;
+  }
 
   // 用 DOM API 构建图标，避免 innerHTML（兼容启用 Trusted Types 的页面）。
   function makeCopyIcon(doc) {
@@ -166,7 +173,7 @@
     var ball = doc.createElement('button');
     ball.type = 'button';
     ball.className = 'orby-ball';
-    ball.setAttribute('aria-label', 'Orby 复制球');
+    ball.setAttribute('aria-label', t('ballAria'));
     ball.title = 'Orby';
     ball.appendChild(makeCopyIcon(doc));
 
@@ -174,7 +181,7 @@
     panel.className = 'orby-panel';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Orby 文本模板');
+    panel.setAttribute('aria-label', t('panelAria'));
 
     var header = doc.createElement('div');
     header.className = 'orby-panel-header';
@@ -189,8 +196,8 @@
     var searchBtn = doc.createElement('button');
     searchBtn.type = 'button';
     searchBtn.className = 'orby-search-toggle';
-    searchBtn.title = '按模板名搜索';
-    searchBtn.setAttribute('aria-label', '按模板名搜索');
+    searchBtn.title = t('searchTitle');
+    searchBtn.setAttribute('aria-label', t('searchTitle'));
     searchBtn.appendChild(makeSearchIcon(doc));
     searchBtn.addEventListener('click', openSearch);
 
@@ -198,7 +205,7 @@
     var searchInput = doc.createElement('input');
     searchInput.type = 'text';
     searchInput.className = 'orby-search-input';
-    searchInput.placeholder = '按模板名搜索';
+    searchInput.placeholder = t('searchPlaceholder');
     searchInput.hidden = true;
     searchInput.addEventListener('input', function () {
       query = searchInput.value;
@@ -211,7 +218,7 @@
     var searchClear = doc.createElement('button');
     searchClear.type = 'button';
     searchClear.className = 'orby-search-clear';
-    searchClear.title = '关闭搜索';
+    searchClear.title = t('closeSearch');
     searchClear.textContent = '×';
     searchClear.hidden = true;
     searchClear.addEventListener('click', resetSearch);
@@ -224,8 +231,8 @@
     var gear = doc.createElement('button');
     gear.type = 'button';
     gear.className = 'orby-gear';
-    gear.title = '打开配置';
-    gear.setAttribute('aria-label', '打开配置');
+    gear.title = t('openOptions');
+    gear.setAttribute('aria-label', t('openOptions'));
     gear.appendChild(makeGearIcon(doc));
     gear.addEventListener('click', function () {
       closePanel();
@@ -403,7 +410,7 @@
     }
 
     // ---- 渲染 ----
-    function renderItem(t) {
+    function renderItem(tpl) {
       var item = doc.createElement('button');
       item.type = 'button';
       item.className = 'orby-item';
@@ -411,24 +418,37 @@
       main.className = 'orby-item-main';
       var name = doc.createElement('div');
       name.className = 'orby-item-name';
-      name.textContent = t && t.name ? t.name : '未命名';
+      name.textContent = tpl && tpl.name ? tpl.name : t('unnamed');
       var preview = doc.createElement('div');
       preview.className = 'orby-item-preview';
-      preview.textContent = t && t.content ? t.content : '';
+      preview.textContent = tpl && tpl.content ? tpl.content : '';
       main.appendChild(name);
       main.appendChild(preview);
       var copyHint = doc.createElement('span');
       copyHint.className = 'orby-item-copy';
-      copyHint.title = '复制';
+      copyHint.title = t('copyTitle');
       copyHint.setAttribute('aria-hidden', 'true');
       copyHint.appendChild(makeCopyIcon(doc));
       item.appendChild(main);
       item.appendChild(copyHint);
       item.addEventListener('click', function () {
-        copyContent(t && t.content);
+        copyContent(tpl && tpl.content);
       });
       return item;
     }
+    // 语言切换后刷新静态文案（aria/title/placeholder），并重渲染列表。
+    function refreshLang() {
+      ball.setAttribute('aria-label', t('ballAria'));
+      panel.setAttribute('aria-label', t('panelAria'));
+      searchBtn.title = t('searchTitle');
+      searchBtn.setAttribute('aria-label', t('searchTitle'));
+      searchInput.placeholder = t('searchPlaceholder');
+      searchClear.title = t('closeSearch');
+      gear.title = t('openOptions');
+      gear.setAttribute('aria-label', t('openOptions'));
+      render();
+    }
+
     function render() {
       body.textContent = '';
       formOpen = false;
@@ -455,7 +475,7 @@
         var label =
           group && group.alias && group.alias.trim()
             ? group.alias
-            : (group && group.urlPattern) || '规则 ' + (idx + 1);
+            : (group && group.urlPattern) || t('ruleN', { n: idx + 1 });
         title.textContent = label;
         title.title = (group && group.urlPattern) || '';
         head.appendChild(title);
@@ -464,8 +484,8 @@
           var addBtn = doc.createElement('button');
           addBtn.type = 'button';
           addBtn.className = 'orby-group-add';
-          addBtn.title = '增加模板';
-          addBtn.setAttribute('aria-label', '增加模板');
+          addBtn.title = t('addTemplateTitle');
+          addBtn.setAttribute('aria-label', t('addTemplateTitle'));
           addBtn.appendChild(makePlusIcon(doc));
           addBtn.addEventListener('click', function () {
             showAddForm(section, head, group);
@@ -484,8 +504,8 @@
         var empty = doc.createElement('div');
         empty.className = 'orby-empty';
         empty.textContent = q
-          ? '没有名称匹配「' + query.trim() + '」的模板'
-          : '当前页面没有匹配的模板';
+          ? t('emptySearch', { q: query.trim() })
+          : t('emptyNoMatch');
         body.appendChild(empty);
       }
     }
@@ -501,11 +521,11 @@
       var nameInput = doc.createElement('input');
       nameInput.type = 'text';
       nameInput.className = 'orby-add-name';
-      nameInput.placeholder = '模板名（可选）';
+      nameInput.placeholder = t('addNamePlaceholder');
 
       var contentArea = doc.createElement('textarea');
       contentArea.className = 'orby-add-content';
-      contentArea.placeholder = '模板内容';
+      contentArea.placeholder = t('addContentPlaceholder');
       contentArea.rows = 3;
 
       var actions = doc.createElement('div');
@@ -513,11 +533,11 @@
       var cancelBtn = doc.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'orby-add-cancel';
-      cancelBtn.textContent = '取消';
+      cancelBtn.textContent = t('cancel');
       var saveBtn = doc.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'orby-add-save';
-      saveBtn.textContent = '保存';
+      saveBtn.textContent = t('save');
       actions.appendChild(cancelBtn);
       actions.appendChild(saveBtn);
 
@@ -534,7 +554,7 @@
       saveBtn.addEventListener('click', function () {
         var content = contentArea.value.trim();
         if (!content) {
-          showToast('请填写模板内容');
+          showToast(t('needContent'));
           contentArea.focus();
           return;
         }
@@ -547,14 +567,14 @@
         if (result && typeof result.then === 'function') {
           result.then(
             function (ok) {
-              showToast(ok === false ? '添加失败' : '已添加');
+              showToast(ok === false ? t('addFailed') : t('added'));
             },
             function () {
-              showToast('添加失败');
+              showToast(t('addFailed'));
             }
           );
         } else {
-          showToast('已添加');
+          showToast(t('added'));
         }
       });
 
@@ -589,20 +609,20 @@
     function copyContent(content) {
       var cb = root.Orby && root.Orby.clipboard;
       if (!cb || typeof cb.copyText !== 'function') {
-        showToast('复制失败，请重试');
+        showToast(t('copyFailed'));
         return;
       }
       cb.copyText(content).then(
         function (res) {
           if (res && res.ok) {
-            showToast('已复制');
+            showToast(t('copied'));
             closePanel();
           } else {
-            showToast('复制失败，请重试');
+            showToast(t('copyFailed'));
           }
         },
         function () {
-          showToast('复制失败，请重试');
+          showToast(t('copyFailed'));
         }
       );
     }
@@ -702,6 +722,7 @@
         render();
         if (!panel.hidden) positionPanel();
       },
+      refreshLang: refreshLang,
       show: openPanel,
       hide: closePanel,
       isOpen: function () {
