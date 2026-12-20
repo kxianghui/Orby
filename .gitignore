@@ -16,3 +16,11 @@ Thumbs.db
 
 # Internal docs / drafts
 .ai-raw/
+
+# Release build output
+build/
+
+# Store submission / one-time review assets (local only, not part of the extension)
+pics/
+store/
+features.html
