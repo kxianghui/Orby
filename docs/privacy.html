@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-lang="zh">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -66,6 +66,37 @@
       line-height: 1.3;
       margin: 0;
       letter-spacing: -0.01em;
+    }
+    .lang-toggle {
+      margin-left: auto;
+      display: flex;
+      gap: 4px;
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 3px;
+      flex: none;
+    }
+    .lang-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    html[data-lang="zh"] .lang-toggle [data-set-lang="zh"],
+    html[data-lang="en"] .lang-toggle [data-set-lang="en"] {
+      background: var(--accent);
+      color: #fff;
+    }
+    html[data-lang="zh"] [data-lang="en"],
+    html[data-lang="en"] [data-lang="zh"] {
+      display: none;
     }
     .updated {
       color: var(--muted);
@@ -137,16 +168,40 @@
       h1 { font-size: 23px; }
     }
   </style>
+  <script>
+    // 在渲染前决定语言，避免双语同时闪出。默认跟随浏览器语言，并记住上次选择。
+    (function () {
+      var lang;
+      try { lang = localStorage.getItem("orby-privacy-lang"); } catch (e) {}
+      if (lang !== "zh" && lang !== "en") {
+        lang = /^zh/i.test(navigator.language || "") ? "zh" : "en";
+      }
+      var root = document.documentElement;
+      root.setAttribute("data-lang", lang);
+      root.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
+      document.title =
+        lang === "zh"
+          ? "隐私政策 · Orby 悬浮复制球"
+          : "Privacy Policy · Orby Floating Copy Ball";
+    })();
+  </script>
 </head>
 <body>
   <main class="wrap">
     <header>
       <div class="logo" aria-hidden="true">O</div>
-      <h1>隐私政策 · Orby 悬浮复制球</h1>
+      <h1 data-lang="zh">隐私政策 · Orby 悬浮复制球</h1>
+      <h1 data-lang="en">Privacy Policy · Orby Floating Copy Ball</h1>
+      <div class="lang-toggle" role="group" aria-label="Language / 语言">
+        <button type="button" data-set-lang="zh" aria-pressed="false">中文</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
     </header>
-    <p class="updated">最后更新：2026-12-20</p>
 
-    <div class="card">
+    <p class="updated" data-lang="zh">最后更新：2026-12-20</p>
+    <p class="updated" data-lang="en">Last updated: 2026-12-20</p>
+
+    <div class="card" data-lang="zh">
       <p>
         本隐私政策说明「Orby 悬浮复制球」Chrome 扩展（以下简称“本扩展”）如何处理你的信息。
       </p>
@@ -238,12 +293,162 @@
       </ul>
     </div>
 
-    <footer>
-      © <span id="year">2026</span> Orby 悬浮复制球 · 本扩展基于 MIT License 开源。
+    <div class="card" data-lang="en">
+      <p>
+        This Privacy Policy explains how the “Orby Floating Copy Ball” Chrome
+        extension (the “Extension”) handles your information.
+      </p>
+
+      <div class="highlight">
+        The Extension does not collect, upload, or sell any personal data.
+      </div>
+
+      <h2>What data we collect</h2>
+      <p>
+        The Extension has no server and does not send your data through any
+        network request. It only accesses local information in the following
+        cases:
+      </p>
+      <ul>
+        <li>
+          <strong>Configuration data</strong>: The rules and text templates you
+          create on the options page are stored in your browser's local storage
+          (<code>chrome.storage.local</code>) and exist only on your device.
+        </li>
+        <li>
+          <strong>Temporary state</strong>: Whether the floating ball is
+          temporarily disabled for a given tab is stored in session storage
+          (<code>chrome.storage.session</code>) and is automatically cleared
+          when the browser restarts.
+        </li>
+      </ul>
+
+      <h2>Clipboard</h2>
+      <p>
+        The Extension writes a template's text to the system clipboard only when
+        you actively click that template in the floating ball panel. It does not
+        automatically read or write your clipboard contents in the background.
+      </p>
+
+      <h2>Web page access</h2>
+      <p>
+        The Extension needs to run on web pages in order to display the floating
+        ball. Which sites it applies to is determined by the rules you configure
+        yourself: it injects the floating ball UI only when the current page
+        matches your rules. Non-matching pages are not injected, and their
+        content is not read or modified.
+      </p>
+
+      <h2>Data sharing</h2>
+      <p>
+        The Extension does not share or transmit your data with any third party.
+      </p>
+
+      <h2>Data deletion</h2>
+      <p>
+        You can delete rules and templates on the extension's options page, or
+        remove the Extension from Chrome, to erase all of its local data in your
+        browser.
+      </p>
+
+      <h2>Permissions</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Permission</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>storage</code></td>
+            <td>Saves your rule configuration and temporary disabled state locally</td>
+          </tr>
+          <tr>
+            <td><code>clipboardWrite</code></td>
+            <td>Writes text to the clipboard when you click an item</td>
+          </tr>
+          <tr>
+            <td><code>&lt;all_urls&gt;</code></td>
+            <td>Injects the floating ball on the web pages matching your rules; makes no changes to non-matching pages</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Policy changes</h2>
+      <p>
+        If this policy is updated, we will update the “Last updated” date on
+        this page.
+      </p>
+
+      <h2>Contact</h2>
+      <p>For any privacy-related questions, please contact us:</p>
+      <ul>
+        <li>Email: <a href="mailto:xianghuik1@gmail.com">xianghuik1@gmail.com</a></li>
+        <li>
+          Personal website:
+          <a href="https://xianghuilab.com" target="_blank" rel="noopener">
+            xianghuilab.com
+          </a>
+        </li>
+        <li>
+          Project:
+          <a href="https://github.com/kxianghui/Orby" target="_blank" rel="noopener">
+            github.com/kxianghui/Orby
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <footer data-lang="zh">
+      © <span class="year">2026</span> Orby 悬浮复制球 · 本扩展基于 MIT License 开源。
+    </footer>
+    <footer data-lang="en">
+      © <span class="year">2026</span> Orby Floating Copy Ball · This extension is
+      open source under the MIT License.
     </footer>
   </main>
+
   <script>
-    document.getElementById("year").textContent = new Date().getFullYear();
+    (function () {
+      var root = document.documentElement;
+      var buttons = document.querySelectorAll(".lang-toggle [data-set-lang]");
+
+      function titleFor(lang) {
+        return lang === "zh"
+          ? "隐私政策 · Orby 悬浮复制球"
+          : "Privacy Policy · Orby Floating Copy Ball";
+      }
+
+      function syncPressed() {
+        var current = root.getAttribute("data-lang");
+        buttons.forEach(function (b) {
+          b.setAttribute(
+            "aria-pressed",
+            String(b.getAttribute("data-set-lang") === current)
+          );
+        });
+      }
+
+      function apply(lang) {
+        root.setAttribute("data-lang", lang);
+        root.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
+        document.title = titleFor(lang);
+        try { localStorage.setItem("orby-privacy-lang", lang); } catch (e) {}
+        syncPressed();
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          apply(btn.getAttribute("data-set-lang"));
+        });
+      });
+
+      syncPressed();
+      document.querySelectorAll(".year").forEach(function (el) {
+        el.textContent = new Date().getFullYear();
+      });
+    })();
   </script>
 </body>
 </html>
